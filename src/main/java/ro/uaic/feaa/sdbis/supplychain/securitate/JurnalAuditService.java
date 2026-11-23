@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ public class JurnalAuditService implements IJurnalAudit {
     private EntityManager em;
 
     @Override
+    @Async("auditTaskExecutor")
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void inregistreazaAcces(String actiune, String obiect) {
         AuditLogEntry entry = new AuditLogEntry(UUID.randomUUID(), Instant.now(), actiune, obiect);
@@ -38,19 +40,25 @@ public class JurnalAuditService implements IJurnalAudit {
     }
 
     @Override
+    @Async("auditTaskExecutor")
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void inregistreazaModificare(String entitate, String id, String stareVeche, String stareNoua) {
         String actiune = "MODIFICARE_STARE_" + (entitate != null ? entitate.toUpperCase() : "ENTITATE");
         String obiect = "Entitate: " + entitate + " [ID=" + id + "] StareVeche: " + stareVeche + " -> StareNoua: " + stareNoua;
-        inregistreazaAcces(actiune, obiect);
+        AuditLogEntry entry = new AuditLogEntry(UUID.randomUUID(), Instant.now(), actiune, obiect);
+        em.persist(entry);
+        log.info("[AUDIT LOG] {} | {}", actiune, obiect);
     }
 
     @Override
+    @Async("auditTaskExecutor")
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void inregistreazaEvenimentOperational(String categorie, String referinta, String detalii) {
         String actiune = "OPERATIONAL_" + (categorie != null ? categorie.toUpperCase() : "GENERAL");
         String obiect = "Ref: " + referinta + " | " + detalii;
-        inregistreazaAcces(actiune, obiect);
+        AuditLogEntry entry = new AuditLogEntry(UUID.randomUUID(), Instant.now(), actiune, obiect);
+        em.persist(entry);
+        log.info("[AUDIT LOG] {} | {}", actiune, obiect);
     }
 
     @Override

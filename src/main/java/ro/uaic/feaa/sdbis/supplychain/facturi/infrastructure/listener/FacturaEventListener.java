@@ -2,8 +2,10 @@ package ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure.listener;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import ro.uaic.feaa.sdbis.supplychain.calitate.api.event.FurnizorBlocatPublicEvent;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.api.event.ComandaAnulataPublicEvent;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.api.event.ComandaReceptionataPublicEvent;
@@ -37,7 +39,8 @@ public class FacturaEventListener {
         this.inboxRepo = inboxRepo;
     }
 
-    @EventListener
+    @Async("domainEventsTaskExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onComandaReceptionata(ComandaReceptionataPublicEvent event) {
         if (!inboxRepo.incearcaInregistrare(CONSUMER_ID, event.eventId())) {
             log.info("[FacturaEventListener] Event {} already claimed/processed, skipping (Idempotent Inbox).", event.eventId());
@@ -66,7 +69,8 @@ public class FacturaEventListener {
         }
     }
 
-    @EventListener
+    @Async("domainEventsTaskExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onComandaAnulata(ComandaAnulataPublicEvent event) {
         if (!inboxRepo.incearcaInregistrare(CONSUMER_ID, event.eventId())) return;
 
@@ -78,7 +82,8 @@ public class FacturaEventListener {
         }
     }
 
-    @EventListener
+    @Async("domainEventsTaskExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onFurnizorBlocat(FurnizorBlocatPublicEvent event) {
         if (!inboxRepo.incearcaInregistrare(CONSUMER_ID, event.eventId())) return;
 
@@ -90,7 +95,8 @@ public class FacturaEventListener {
         }
     }
 
-    @EventListener
+    @Async("domainEventsTaskExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onLotReturnat(LotReturnatPublicEvent event) {
         if (!inboxRepo.incearcaInregistrare(CONSUMER_ID, event.eventId())) return;
 

@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
@@ -35,6 +36,10 @@ public class UserAccountEntity implements Serializable {
 
     @Column(name = "activ", nullable = false)
     private boolean activ = true;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version = 0L;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
@@ -94,6 +99,10 @@ public class UserAccountEntity implements Serializable {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 }
 

@@ -81,6 +81,7 @@ public class ComandaRepoJPA extends AbstractRepositoryJPA<ComandaAprovizionare, 
         if (furnizorId != null) {
             query.setParameter("fId", furnizorId);
         }
+        query.setMaxResults(1000); // Production batch bound to prevent OOM
         List<ComandaAprovizionare> comenzi = query.getResultList();
 
         if (!comenzi.isEmpty()) {

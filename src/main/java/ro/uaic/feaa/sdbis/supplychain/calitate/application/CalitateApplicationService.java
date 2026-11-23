@@ -293,7 +293,7 @@ public class CalitateApplicationService implements ICalitateWorkflowService {
         outboxRepo.saveEvent(evt);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void calculeazaScorecardLunar(CalculScorecardCommand cmd) {
         Furnizor furn = furnizorRepo.findById(cmd.furnizorId())
             .orElseThrow(() -> new NoSuchElementException("Furnizor not found: " + cmd.furnizorId()));

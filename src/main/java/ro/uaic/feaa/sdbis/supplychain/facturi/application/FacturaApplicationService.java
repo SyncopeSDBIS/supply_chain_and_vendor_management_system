@@ -180,10 +180,14 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
             }
         }
 
-        // FIX TEST-01: Protectie impotriva facturarii duplicate pe acelasi NIR
+        // FIX TEST-01 & N+1 OPTIMIZATION: Protectie impotriva facturarii duplicate pe acelasi NIR cu query extras in afara buclei
+        List<FacturaFurnizor> facturiExistenteCached = null;
         for (NIR nir : listaNiruri) {
             if (nir.getStareNIR() == StareNIR.Reconciliat || nir.getStareNIR() == StareNIR.Contabilizat) {
-                List<FacturaFurnizor> facturiExistente = facturaRepo.findByComandaId(f.getComandaId());
+                if (facturiExistenteCached == null) {
+                    facturiExistenteCached = facturaRepo.findByComandaId(f.getComandaId());
+                }
+                List<FacturaFurnizor> facturiExistente = facturiExistenteCached;
                 boolean hasActiveApprovedInvoice = facturiExistente.stream()
                     .anyMatch(fe -> !fe.getIdFactura().equals(f.getIdFactura()) &&
                             (fe.getStareFactura() == StareFactura.AprobataLaPlata ||

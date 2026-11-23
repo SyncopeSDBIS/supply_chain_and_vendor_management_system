@@ -62,12 +62,19 @@ public class OutboxRepoJPA extends AbstractRepositoryJPA<OutboxEventEntity, UUID
             DomainEvent de = null;
             if (entity.getPayload() != null && !entity.getPayload().isBlank()) {
                 try {
-                    Class<?> clazz = Class.forName(entity.getEventType());
-                    if (DomainEvent.class.isAssignableFrom(clazz)) {
-                        Object obj = objectMapper.readValue(entity.getPayload(), clazz);
-                        if (obj instanceof DomainEvent d) {
-                            de = d;
+                    String eventTypeName = entity.getEventType();
+                    // Securizare deserializare: Whitelist pachet domeniu si incarcare fara initializare statica
+                    if (eventTypeName != null && eventTypeName.startsWith("ro.uaic.feaa.sdbis.supplychain.")) {
+                        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+                        Class<?> clazz = Class.forName(eventTypeName, false, cl != null ? cl : getClass().getClassLoader());
+                        if (DomainEvent.class.isAssignableFrom(clazz)) {
+                            Object obj = objectMapper.readValue(entity.getPayload(), clazz);
+                            if (obj instanceof DomainEvent d) {
+                                de = d;
+                            }
                         }
+                    } else {
+                        log.warn("[Outbox Security Warning] Tipul de eveniment '{}' nu apartine pachetului whitelist.", eventTypeName);
                     }
                 } catch (Exception ex) {
                     log.warn("[Outbox] Eroare la deserializarea evenimentului {} (tip: {}): {}",
