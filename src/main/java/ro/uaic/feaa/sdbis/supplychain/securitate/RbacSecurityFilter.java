@@ -1,50 +1,65 @@
 package ro.uaic.feaa.sdbis.supplychain.securitate;
 
-import jakarta.servlet.Filter;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * Filtru Zero-Trust RBAC ce inspecteaza fie tokenul criptografic JWT (Authorization: Bearer <token>),
- * fie headerul de compatibilitate X-User-Role (ex: ROLE_BUYER, ROLE_ACCOUNTANT, etc.).
- * Implementeaza principiul Least Privilege si returneaza HTTP 403 Forbidden la incalcarea politicilor RBAC
- * sau HTTP 401 Unauthorized cand tokenul este invalid sau lipseste in modul hardened.
+ * Filtru Zero-Trust RBAC ce inspecteaza fie tokenul criptografic JWT
+ * (Authorization: Bearer <token>),
+ * fie headerul de compatibilitate X-User-Role (ex: ROLE_PROCUREMENT,
+ * ROLE_FINANCE, etc.).
+ * Implements Least Privilege principle and returns HTTP 403 Forbidden on RBAC
+ * policy violations
+ * or HTTP 401 Unauthorized when token is invalid or missing in hardened mode.
  */
 @Component
-public class RbacSecurityFilter implements Filter {
+public class RbacSecurityFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RbacSecurityFilter.class);
 
     private static final Set<String> COMENZI_ROLES = Set.of(
-            "ROLE_BUYER", "ROLE_ADMIN", "ROLE_WAREHOUSE_KEEPER", "ROLE_SUPPLIER",
-            "ROLE_REFERENT_APROVIZIONARE", "ROLE_FURNIZOR", "ROLE_MANAGER_ACHIZITII"
-    );
+            RoleConstants.ROLE_ADMIN,
+            RoleConstants.ROLE_PROCUREMENT,
+            RoleConstants.ROLE_WAREHOUSE);
     private static final Set<String> CALITATE_ROLES = Set.of(
-            "ROLE_QUALITY_INSPECTOR", "ROLE_ADMIN", "ROLE_QUALITY_MANAGER",
-            "ROLE_INSPECTOR_CALITATE", "ROLE_MANAGER_CALITATE", "ROLE_DIRECTOR_CALITATE"
-    );
+            RoleConstants.ROLE_ADMIN,
+            RoleConstants.ROLE_QUALITY);
     private static final Set<String> FACTURI_ROLES = Set.of(
-            "ROLE_ACCOUNTANT", "ROLE_CFO", "ROLE_ADMIN",
-            "ROLE_CONTABIL", "ROLE_OFITER_FINANCIAR", "ROLE_DIRECTOR_FINANCIAR"
-    );
+            RoleConstants.ROLE_ADMIN,
+            RoleConstants.ROLE_FINANCE);
+    private static final Set<String> AUDIT_ROLES = Set.of(
+            RoleConstants.ROLE_ADMIN,
+            RoleConstants.ROLE_PROCUREMENT,
+            RoleConstants.ROLE_FINANCE,
+            RoleConstants.ROLE_QUALITY);
+    private static final Set<String> DOC_ROLES = RoleConstants.ALLOWED_ROLES;
+    private static final Set<String> RECEPTIE_ROLES = Set.of(
+            RoleConstants.ROLE_WAREHOUSE);
 
     private final JwtTokenService jwtTokenService;
+    private final ObjectMapper objectMapper;
 
     @Value("${security.mock-headers.enabled:false}")
     private boolean mockHeadersEnabled = false;
@@ -52,8 +67,26 @@ public class RbacSecurityFilter implements Filter {
     @Value("${security.allow-anonymous-fallback:false}")
     private boolean allowAnonymousFallback = false;
 
+    @Value("${security.public-registration.enabled:false}")
+    private boolean publicRegistrationEnabled = false;
+
+    private final boolean isProd;
+
     public RbacSecurityFilter(JwtTokenService jwtTokenService) {
+        this(jwtTokenService, null, null);
+    }
+
+    public RbacSecurityFilter(JwtTokenService jwtTokenService, ObjectMapper objectMapper) {
+        this(jwtTokenService, objectMapper, null);
+    }
+
+    @Autowired
+    public RbacSecurityFilter(JwtTokenService jwtTokenService,
+            @Autowired(required = false) ObjectMapper objectMapper,
+            @Autowired(required = false) Environment environment) {
         this.jwtTokenService = jwtTokenService;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+        this.isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
     }
 
     public void setMockHeadersEnabled(boolean mockHeadersEnabled) {
@@ -65,49 +98,55 @@ public class RbacSecurityFilter implements Filter {
     }
 
     @Override
-    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+    protected void doFilterInternal(HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse,
+            FilterChain chain)
             throws IOException, ServletException {
-        HttpServletRequest httpRequest = (HttpServletRequest) request;
-        HttpServletResponse httpResponse = (HttpServletResponse) response;
-
         String uri = httpRequest.getRequestURI();
 
-        // 1. Rute publice: autentificare, documentatie, webhooks, health, documente atasate
+        // 1. Rute publice: autentificare, documentatie, webhooks, health, documente
+        // atasate
         if (isPublicRoute(uri)) {
-            chain.doFilter(request, response);
+            chain.doFilter(httpRequest, httpResponse);
             return;
         }
 
-        // 2. Extragere rol si userId din JWT (Bearer token) sau strict din Mock Headers daca sunt activate
+        // 2. Extract role and userId from JWT (Bearer token) or strictly from Mock
+        // Headers if enabled
         String authHeader = httpRequest.getHeader("Authorization");
         String normalizedRole = null;
         String userId = null;
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
-            java.util.Optional<UserAuthenticationClaims> claimsOpt = jwtTokenService.parseAndValidate(token);
+            Optional<UserAuthenticationClaims> claimsOpt = jwtTokenService.parseAndValidate(token);
             if (claimsOpt.isPresent()) {
                 UserAuthenticationClaims claims = claimsOpt.get();
                 normalizedRole = claims.role();
-                userId = claims.username();
+                userId = (claims.userId() != null && !claims.userId().isBlank())
+                        ? claims.userId()
+                        : claims.username();
             } else {
-                httpResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                httpResponse.setContentType("application/json");
-                httpResponse.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Token JWT invalid sau expirat\"}");
+                writeJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized",
+                        "Token JWT invalid sau expirat");
                 return;
             }
         } else if (mockHeadersEnabled) {
             String roleHeader = httpRequest.getHeader("X-User-Role");
             String rawUserId = httpRequest.getHeader("X-User-Id");
             if (roleHeader != null && !roleHeader.isBlank()) {
-                log.warn("[RBAC Security Notice] Request-ul pentru '{}' foloseste headerul mock nesemnat 'X-User-Role'. Aceasta optiune este permisa exclusiv in teste.", uri);
+                log.warn(
+                        "[RBAC Security Notice] Request for '{}' uses unsigned mock header 'X-User-Role'. This option is allowed exclusively in tests.",
+                        uri);
                 normalizedRole = roleHeader.trim();
-                userId = (rawUserId != null && !rawUserId.isBlank()) ? rawUserId.trim() : "mock-test-user-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+                userId = (rawUserId != null && !rawUserId.isBlank()) ? rawUserId.trim()
+                        : "mock-" + normalizedRole.toLowerCase().replace("role_", "");
             }
         } else {
             String roleHeader = httpRequest.getHeader("X-User-Role");
             if (roleHeader != null && !roleHeader.isBlank()) {
-                log.warn("[RBAC Alert] Headerul 'X-User-Role' este strict blocat in mediul curent de securitate (mock-headers.enabled=false).");
+                log.warn(
+                        "[RBAC Alert] Headerul 'X-User-Role' este strict blocat in mediul curent de securitate (mock-headers.enabled=false).");
             }
         }
 
@@ -115,16 +154,17 @@ public class RbacSecurityFilter implements Filter {
             userId = "authenticated-user";
         }
 
-        // 3. Fallback anonim sau respingere daca nu exista rol valid
+        // 3. Anonymous fallback or rejection if no valid role present
         if (normalizedRole == null || normalizedRole.isBlank()) {
             if (allowAnonymousFallback) {
-                log.debug("[RBAC Compatibility] Request anonim autorizat implicit pentru testare locala: {}", uri);
+                log.debug("[RBAC Compatibility] Anonymous request authorized implicitly for local testing: {}", uri);
                 normalizedRole = "ROLE_ADMIN";
             } else {
-                log.warn("[RBAC Security Alert] Cerere neautorizata pe resursa protejata '{}'. Lipseste token JWT valid.", uri);
-                httpResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                httpResponse.setContentType("application/json");
-                httpResponse.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Autentificare obligatorie prin token Bearer JWT pentru accesarea acestei resurse\"}");
+                log.warn(
+                        "[RBAC Security Alert] Unauthorized request on protected resource '{}'. Missing valid JWT token.",
+                        uri);
+                writeJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized",
+                        "Autentificare obligatorie prin token Bearer JWT pentru accesarea acestei resurse");
                 return;
             }
         }
@@ -138,78 +178,141 @@ public class RbacSecurityFilter implements Filter {
         boolean denied = false;
         String requiredRolesDescription = "";
 
-        if (uri.startsWith("/api/comenzi") || uri.startsWith("/api/loturi") || uri.startsWith("/api/expedieri")) {
+        String normalizedUri = normalizeApiUri(uri);
+
+        if (normalizedUri.startsWith("/api/workflows/comenzi") || normalizedUri.startsWith("/workflows/comenzi")) {
+            if (!COMENZI_ROLES.contains(normalizedRole) && !CALITATE_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = COMENZI_ROLES.toString() + " or " + CALITATE_ROLES.toString();
+            }
+        } else if (normalizedUri.startsWith("/api/comenzi/export") || normalizedUri.startsWith("/comenzi/export")) {
+            if (!COMENZI_ROLES.contains(normalizedRole) && !AUDIT_ROLES.contains(normalizedRole)
+                    && !FACTURI_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = COMENZI_ROLES.toString() + " or " + AUDIT_ROLES.toString() + " or "
+                        + FACTURI_ROLES.toString();
+            }
+        } else if ((normalizedUri.startsWith("/api/comenzi/") || normalizedUri.startsWith("/comenzi/"))
+                && normalizedUri.contains("/loturi/")) {
+            if (!COMENZI_ROLES.contains(normalizedRole) && !CALITATE_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = COMENZI_ROLES.toString() + " or " + CALITATE_ROLES.toString();
+            }
+        } else if (normalizedUri.startsWith("/api/comenzi") || normalizedUri.startsWith("/comenzi")) {
             if (!COMENZI_ROLES.contains(normalizedRole)) {
                 denied = true;
                 requiredRolesDescription = COMENZI_ROLES.toString();
             }
-        } else if (uri.startsWith("/api/inspectii") || uri.startsWith("/api/calitate")
-                || uri.startsWith("/api/furnizori") || uri.startsWith("/api/inspectori")
-                || uri.startsWith("/api/ncr")) {
-            if (!CALITATE_ROLES.contains(normalizedRole)) {
+        } else if (normalizedUri.startsWith("/api/loturi") || normalizedUri.startsWith("/loturi")
+                || normalizedUri.startsWith("/api/expedieri") || normalizedUri.startsWith("/expedieri")) {
+            if (!COMENZI_ROLES.contains(normalizedRole) && !CALITATE_ROLES.contains(normalizedRole)) {
                 denied = true;
-                requiredRolesDescription = CALITATE_ROLES.toString();
+                requiredRolesDescription = COMENZI_ROLES.toString() + " or " + CALITATE_ROLES.toString();
             }
-        } else if (uri.startsWith("/api/facturi") || uri.startsWith("/api/ordine-plata")) {
-            if (!FACTURI_ROLES.contains(normalizedRole)) {
-                denied = true;
-                requiredRolesDescription = FACTURI_ROLES.toString();
-            }
-        } else if (uri.startsWith("/api/nir")) {
+        } else if (normalizedUri.startsWith("/api/facturi/nir") || normalizedUri.startsWith("/api/nir")
+                || normalizedUri.startsWith("/nir")) {
             if (!FACTURI_ROLES.contains(normalizedRole) && !COMENZI_ROLES.contains(normalizedRole)) {
                 denied = true;
                 requiredRolesDescription = FACTURI_ROLES.toString() + " or " + COMENZI_ROLES.toString();
             }
-        } else if (uri.startsWith("/api/documente")) {
-            // FIX SEC-03: Roluri autorizate pentru gestiunea documentelor
-            Set<String> DOC_ROLES = Set.of(
-                "ROLE_ADMIN", "ROLE_BUYER", "ROLE_QUALITY_INSPECTOR", "ROLE_ACCOUNTANT",
-                "ROLE_CFO", "ROLE_WAREHOUSE_KEEPER", "ROLE_SUPPLIER"
-            );
-            if (!DOC_ROLES.contains(normalizedRole) && !"ROLE_ADMIN".equals(normalizedRole)) {
+        } else if (normalizedUri.startsWith("/api/workflows/facturi") || normalizedUri.startsWith("/workflows/facturi")
+                || normalizedUri.startsWith("/api/facturi") || normalizedUri.startsWith("/facturi")
+                || normalizedUri.startsWith("/api/ordine-plata") || normalizedUri.startsWith("/ordine-plata")) {
+            if (!FACTURI_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = FACTURI_ROLES.toString();
+            }
+        } else if (normalizedUri.startsWith("/api/inspectii") || normalizedUri.startsWith("/inspectii")
+                || normalizedUri.startsWith("/api/calitate") || normalizedUri.startsWith("/calitate")
+                || normalizedUri.startsWith("/api/furnizori") || normalizedUri.startsWith("/furnizori")
+                || normalizedUri.startsWith("/api/inspectori") || normalizedUri.startsWith("/inspectori")
+                || normalizedUri.startsWith("/api/ncr") || normalizedUri.startsWith("/ncr")) {
+            boolean isSupplierRoute = normalizedUri.startsWith("/api/furnizori")
+                    || normalizedUri.startsWith("/furnizori")
+                    || normalizedUri.startsWith("/api/calitate/furnizori");
+            boolean isInspectionRoute = normalizedUri.startsWith("/api/inspectii")
+                    || normalizedUri.startsWith("/inspectii")
+                    || normalizedUri.startsWith("/api/calitate/inspectii");
+            if (isSupplierRoute && COMENZI_ROLES.contains(normalizedRole)) {
+                // allowed for procurement buyers
+            } else if (isInspectionRoute && RECEPTIE_ROLES.contains(normalizedRole)) {
+                // allowed for receiving / warehouse operators initiating quality inspections
+            } else if (!CALITATE_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = CALITATE_ROLES.toString()
+                        + (isSupplierRoute ? " or " + COMENZI_ROLES.toString() : "");
+            }
+        } else if (normalizedUri.startsWith("/api/documente") || normalizedUri.startsWith("/documente")) {
+            if (!DOC_ROLES.contains(normalizedRole)) {
                 denied = true;
                 requiredRolesDescription = DOC_ROLES.toString();
             }
-        } else {
-            // FIX SEC-03: Principiul Deny by Default (Zero-Trust) pentru orice ruta protejata necunoscuta
-            if (!"ROLE_ADMIN".equals(normalizedRole)) {
+        } else if (normalizedUri.startsWith("/api/audit") || normalizedUri.startsWith("/audit")) {
+            if (!AUDIT_ROLES.contains(normalizedRole)) {
                 denied = true;
-                requiredRolesDescription = "[ROLE_ADMIN]";
+                requiredRolesDescription = AUDIT_ROLES.toString();
+            }
+        } else if (normalizedUri.startsWith("/api/auth/logout") || normalizedUri.startsWith("/auth/logout")
+                || normalizedUri.startsWith("/api/auth/me") || normalizedUri.startsWith("/auth/me")) {
+            // Allowed for all authenticated users regardless of role
+        } else {
+            // FIX SEC-03: Deny by Default (Zero-Trust) principle for administrative and
+            // unrecognized routes (/api/utilizatori, /api/system/**, /actuator/**)
+            if (!RoleConstants.ROLE_ADMIN.equals(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = "[" + RoleConstants.ROLE_ADMIN + "]";
             }
         }
 
         if (denied) {
             log.warn("[RBAC] Access denied: User '{}' with role '{}' tried to access '{}'. Required roles: {}",
                     userId, normalizedRole, uri, requiredRolesDescription);
-            httpResponse.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            httpResponse.setContentType("application/json");
-            httpResponse.getWriter().write(String.format(
-                    "{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Access denied. Role %s cannot access %s\"}",
-                    normalizedRole, uri
-            ));
+            writeJsonError(httpResponse, HttpServletResponse.SC_FORBIDDEN, "Forbidden",
+                    "Access denied. Role " + normalizedRole + " cannot access " + uri);
             return;
         }
 
-        List<SimpleGrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority(normalizedRole));
-        UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(userId, null, authorities);
+        List<SimpleGrantedAuthority> authorities = Collections
+                .singletonList(new SimpleGrantedAuthority(normalizedRole));
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(userId, null,
+                authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         try {
-            chain.doFilter(request, response);
+            chain.doFilter(httpRequest, httpResponse);
         } finally {
             SecurityContextHolder.clearContext();
         }
     }
 
-    private boolean isPublicRoute(String uri) {
-        if (uri.startsWith("/api/auth") || uri.startsWith("/api/webhooks")
-                || uri.equals("/api/ordine-plata/webhook-banca") || uri.equals("/api/plati/webhook-banca")
-                || uri.startsWith("/api/facturi/webhook-banca")
-                || uri.startsWith("/swagger") || uri.startsWith("/v3/api-docs") || uri.startsWith("/api-docs")
-                || uri.startsWith("/actuator") || uri.startsWith("/h2-console")) {
-            return true;
+    private void writeJsonError(HttpServletResponse response, int status, String error, String message)
+            throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", status);
+        body.put("error", error);
+        body.put("message", message);
+        response.getWriter().write(objectMapper.writeValueAsString(body));
+    }
+
+    private String normalizeApiUri(String uri) {
+        if (uri == null) {
+            return "";
         }
-        return false;
+        String normalized = uri.replaceAll("/+", "/");
+        if (normalized.startsWith("/api/v1/")) {
+            return "/api/" + normalized.substring("/api/v1/".length());
+        }
+        if (normalized.equals("/api/v1")) {
+            return "/api";
+        }
+        return normalized;
+    }
+
+    private boolean isPublicRoute(String uri) {
+        String normalizedUri = normalizeApiUri(uri);
+        return PublicEndpoints.isPublicNormalizedUri(normalizedUri, isProd, publicRegistrationEnabled);
     }
 }

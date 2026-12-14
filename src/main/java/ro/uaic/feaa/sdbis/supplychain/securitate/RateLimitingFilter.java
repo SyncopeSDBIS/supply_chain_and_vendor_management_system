@@ -7,6 +7,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -17,11 +18,11 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Filtru Anti-Abuz / Rate Limiting bazat pe Token Bucket (ADR-008, FIX SEC-04).
- * Limiteaza numarul de request-uri per client IP pentru a proteja sistemul impotriva DoS / spam.
+ * Limits requests per client IP to safeguard the system against DoS / abuse.
  * 
- * NOTA ARHITECTURALA PENTRU SCALARE DISTRIBUITA:
- * In medii de cluster / multi-instanta (Kubernetes, Docker Swarm), acest mecanism in-memory
- * este completat/delegat catre un store centralizat Redis (prin Redis RateLimiter / Token Bucket lua script)
+ * ARCHITECTURAL NOTE FOR DISTRIBUTED SCALING:
+ * In clustered / multi-instance environments (Kubernetes, Docker Swarm), this in-memory mechanism
+ * is complemented/delegated to a centralized Redis store (via Redis RateLimiter / Token Bucket Lua script)
  * sau la nivel de Ingress / API Gateway (Envoy, Kong, AWS ALB).
  */
 @Component
@@ -29,6 +30,11 @@ import java.util.concurrent.atomic.AtomicLong;
 public class RateLimitingFilter implements Filter {
 
     private static final int MAX_REQUESTS_PER_MINUTE = 300;
+    private static final int MAX_TRACKED_CLIENTS = 10_000;
+
+    @Value("${security.rate-limit.auth-per-minute:15}")
+    private int maxAuthRequestsPerMinute = 15;
+
     private final ConcurrentHashMap<String, RequestCounter> requestCounts = new ConcurrentHashMap<>();
     private final AtomicLong lastCleanupMinute = new AtomicLong(0);
 
@@ -58,15 +64,20 @@ public class RateLimitingFilter implements Filter {
         }
 
         String clientIp = getClientIp(httpRequest);
+        boolean isAuthEndpoint = PublicEndpoints.isAuthRateLimitedUri(uri);
+        int bucketLimit = isAuthEndpoint ? maxAuthRequestsPerMinute : MAX_REQUESTS_PER_MINUTE;
+        String bucketKey = isAuthEndpoint ? "auth:" + clientIp : "api:" + clientIp;
         long nowMinute = System.currentTimeMillis() / 60000;
 
-        // FIX SEC-04: Politica activa de curatare a ferestrelor expirate fara blocaje (lock-free) la fiecare minut nou
+        // FIX SEC-04 + LOW-03: Active lock-free eviction policy for expired windows and hard cap against IP-flood OOM
         long lastCleanup = lastCleanupMinute.get();
-        if (nowMinute > lastCleanup && lastCleanupMinute.compareAndSet(lastCleanup, nowMinute)) {
+        if ((nowMinute > lastCleanup && lastCleanupMinute.compareAndSet(lastCleanup, nowMinute))
+                || requestCounts.size() >= MAX_TRACKED_CLIENTS) {
             requestCounts.entrySet().removeIf(entry -> entry.getValue().windowStart < nowMinute);
+            evictExcessBucketsIfNeeded(bucketKey);
         }
 
-        RequestCounter counter = requestCounts.compute(clientIp, (key, existing) -> {
+        RequestCounter counter = requestCounts.compute(bucketKey, (key, existing) -> {
             if (existing == null || existing.windowStart != nowMinute) {
                 return new RequestCounter(nowMinute);
             }
@@ -74,12 +85,20 @@ public class RateLimitingFilter implements Filter {
             return existing;
         });
 
-        if (counter.count.get() > MAX_REQUESTS_PER_MINUTE) {
+        int currentCount = counter.count.get();
+        int remaining = Math.max(0, bucketLimit - currentCount);
+        long secondsUntilReset = 60 - ((System.currentTimeMillis() / 1000) % 60);
+
+        httpResponse.setHeader("RateLimit-Limit", String.valueOf(bucketLimit));
+        httpResponse.setHeader("RateLimit-Remaining", String.valueOf(remaining));
+        httpResponse.setHeader("RateLimit-Reset", String.valueOf(secondsUntilReset));
+
+        if (currentCount > bucketLimit) {
             httpResponse.setStatus(429); // 429 Too Many Requests
-            httpResponse.setHeader("Retry-After", "60");
+            httpResponse.setHeader("Retry-After", "60"); // RFC 6585: standard Retry-After is a fixed 60s window restart
             httpResponse.setContentType("application/json");
             httpResponse.getWriter().write(
-                    "{\"status\":429,\"error\":\"Too Many Requests\",\"message\":\"Rata maxima de cereri a fost depasita. Va rugam asteptati un minut.\"}"
+                    "{\"status\":429,\"error\":\"Too Many Requests\",\"message\":\"Rate limit exceeded. Please retry after 60 seconds.\"}"
             );
             return;
         }
@@ -103,6 +122,21 @@ public class RateLimitingFilter implements Filter {
 
     private boolean isTrustedProxy(String ip) {
         return "127.0.0.1".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "localhost".equalsIgnoreCase(ip);
+    }
+
+    private void evictExcessBucketsIfNeeded(String activeClientIp) {
+        if (requestCounts.size() < MAX_TRACKED_CLIENTS || requestCounts.containsKey(activeClientIp)) {
+            return;
+        }
+        int toRemove = requestCounts.size() - MAX_TRACKED_CLIENTS + 1;
+        var it = requestCounts.keySet().iterator();
+        while (it.hasNext() && toRemove > 0) {
+            String key = it.next();
+            if (!key.equals(activeClientIp)) {
+                it.remove();
+                toRemove--;
+            }
+        }
     }
 }
 
