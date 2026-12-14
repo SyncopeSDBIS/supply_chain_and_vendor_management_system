@@ -187,12 +187,12 @@ public class StripeWebhookProcessingService {
             jurnalAudit.inregistreazaAcces("STRIPE_WEBHOOK_INVALID_SIGNATURE",
                     "Semnatura Stripe invalida: " + ex.getMessage());
             return new VerifiedWebhookOutcome(null,
-                    WebhookProcessingResultDTO.error(400, "Semnatura Stripe invalida", ex.getMessage()));
+                    WebhookProcessingResultDTO.error(400, "Invalid Stripe webhook signature", null));
         } catch (Exception ex) {
             log.error("[Stripe Webhook Error] Failed to parse webhook event: {}", ex.getMessage());
             jurnalAudit.inregistreazaAcces("STRIPE_WEBHOOK_ERROR", ex.getMessage());
             return new VerifiedWebhookOutcome(null,
-                    WebhookProcessingResultDTO.error(400, "Eroare la parsarea webhook-ului", ex.getMessage()));
+                    WebhookProcessingResultDTO.error(400, "Malformed Stripe webhook payload", null));
         }
     }
 
@@ -214,7 +214,7 @@ public class StripeWebhookProcessingService {
                     event.getId(), ex.getMessage(), ex);
             jurnalAudit.inregistreazaAcces("STRIPE_WEBHOOK_PROCESSING_FAILED", ex.getMessage());
             return WebhookProcessingResultDTO.error(500,
-                    "Eroare interna la procesarea webhook-ului Stripe", ex.getMessage());
+                    "Internal error processing Stripe webhook", null);
         }
     }
 
