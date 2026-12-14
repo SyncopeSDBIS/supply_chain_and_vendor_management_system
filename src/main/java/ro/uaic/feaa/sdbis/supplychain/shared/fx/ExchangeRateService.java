@@ -55,8 +55,8 @@ public class ExchangeRateService {
     private static final Duration LIVE_CACHE_TTL = Duration.ofHours(4);
     private static final Duration FALLBACK_RETRY_TTL = Duration.ofMinutes(5);
 
-    private static final String BNR_XML_URL = "https://www.bnr.ro/nbrfxrates.xml";
-    private static final String FRANKFURTER_URL = "https://api.frankfurter.app/latest?from=EUR&to=RON,USD,GBP,CHF,PLN,HUF";
+    private static final String BNR_XML_URL = "https://curs.bnr.ro/nbrfxrates.xml";
+    private static final String FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=RON,USD,GBP,CHF,PLN,HUF";
     private static final List<String> PRIORITY_CURRENCIES = List.of("RON", "EUR", "USD", "GBP", "CHF");
 
     private final ObjectMapper objectMapper;
@@ -117,10 +117,10 @@ public class ExchangeRateService {
             ObjectMapper objectMapper,
             @Autowired(required = false) ObjectProvider<FxRateRepository> fxRateRepositoryProvider,
             @Value("${supplychain.fx.online-enabled:true}") boolean onlineEnabled,
-            @Value("${supplychain.fx.fallback.eur-ron:4.9765}") BigDecimal fallbackEurToRon,
-            @Value("${supplychain.fx.fallback.usd-ron:4.5850}") BigDecimal fallbackUsdToRon,
-            @Value("${supplychain.fx.fallback.gbp-ron:5.8250}") BigDecimal fallbackGbpToRon,
-            @Value("${supplychain.fx.fallback.chf-ron:5.2800}") BigDecimal fallbackChfToRon) {
+            @Value("${supplychain.fx.fallback.eur-ron:5.3487}") BigDecimal fallbackEurToRon,
+            @Value("${supplychain.fx.fallback.usd-ron:4.9698}") BigDecimal fallbackUsdToRon,
+            @Value("${supplychain.fx.fallback.gbp-ron:6.4075}") BigDecimal fallbackGbpToRon,
+            @Value("${supplychain.fx.fallback.chf-ron:5.7485}") BigDecimal fallbackChfToRon) {
         this.objectMapper = objectMapper;
         this.fxRateRepositoryProvider = fxRateRepositoryProvider;
         this.onlineEnabled = onlineEnabled;
