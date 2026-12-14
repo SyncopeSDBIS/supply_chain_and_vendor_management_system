@@ -1,4 +1,4 @@
-package ro.uaic.feaa.sdbis.supplychain.shared.metadata;
+package ro.uaic.feaa.sdbis.supplychain.infrastructure.metadata;
 
 import org.springframework.stereotype.Service;
 import ro.uaic.feaa.sdbis.supplychain.calitate.domain.Calificativ;

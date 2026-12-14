@@ -93,6 +93,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.test.context.TestPropertySource(properties = "security.public-registration.enabled=true")
 @DisplayName("Forensic Remediation Verification Test Suite (All 20 Audit Findings)")
 public class ForensicRemediationVerificationTest {
 
