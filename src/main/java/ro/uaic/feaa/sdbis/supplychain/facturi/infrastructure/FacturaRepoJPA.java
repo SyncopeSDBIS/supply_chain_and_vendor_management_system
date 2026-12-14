@@ -9,9 +9,10 @@ import ro.uaic.feaa.sdbis.supplychain.shared.AbstractRepositoryJPA;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 
-import java.util.List;
-import java.util.UUID;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 public class FacturaRepoJPA extends AbstractRepositoryJPA<FacturaFurnizor, UUID> implements FacturaRepo {
@@ -20,9 +21,9 @@ public class FacturaRepoJPA extends AbstractRepositoryJPA<FacturaFurnizor, UUID>
     }
 
     @Override
-    public java.util.Optional<FacturaFurnizor> findByIdForUpdate(UUID id) {
+    public Optional<FacturaFurnizor> findByIdForUpdate(UUID id) {
         if (id == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         // Native SELECT ... FOR UPDATE works on both PostgreSQL 16 and H2 (MODE=PostgreSQL),
         // avoiding Hibernate 6 PostgreSQLDialect's "FOR NO KEY UPDATE" syntax error in H2.
@@ -31,9 +32,9 @@ public class FacturaRepoJPA extends AbstractRepositoryJPA<FacturaFurnizor, UUID>
                 .setParameter("id", id)
                 .getResultList();
         if (locked.isEmpty()) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
-        return java.util.Optional.ofNullable(em.find(FacturaFurnizor.class, id));
+        return Optional.ofNullable(em.find(FacturaFurnizor.class, id));
     }
 
     @Override

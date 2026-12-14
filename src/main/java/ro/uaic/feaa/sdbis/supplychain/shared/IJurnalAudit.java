@@ -1,6 +1,11 @@
 package ro.uaic.feaa.sdbis.supplychain.shared;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Port for immutable (append-only) logging of access and critical actions
@@ -32,10 +37,10 @@ public interface IJurnalAudit {
     /**
      * Consultare paginata a jurnalului de audit (filtru optional dupa referinta).
      */
-    org.springframework.data.domain.Page<AuditLogEntry> interogheazaAudit(String filter, org.springframework.data.domain.Pageable pageable);
+    Page<AuditLogEntry> interogheazaAudit(String filter, Pageable pageable);
 
     /**
      * Obtine o inregistrare de audit dupa ID.
      */
-    java.util.Optional<AuditLogEntry> obtineAuditEntry(java.util.UUID id);
+    Optional<AuditLogEntry> obtineAuditEntry(UUID id);
 }

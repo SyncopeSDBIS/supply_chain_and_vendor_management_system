@@ -8,9 +8,10 @@ import ro.uaic.feaa.sdbis.supplychain.shared.AbstractRepositoryJPA;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 
+import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.time.LocalDate;
 
 @Repository
 public class ComandaRepoJPA extends AbstractRepositoryJPA<ComandaAprovizionare, IdComanda> implements ComandaRepo {
@@ -109,7 +110,7 @@ public class ComandaRepoJPA extends AbstractRepositoryJPA<ComandaAprovizionare, 
         List<IdComanda> ids = queryIds.getResultList();
 
         if (ids.isEmpty()) {
-            return java.util.Collections.emptyList();
+            return Collections.emptyList();
         }
 
         // Phase 2: Join fetch linii for bounded ID batch

@@ -16,6 +16,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import ro.uaic.feaa.sdbis.supplychain.calitate.application.CalitateApplicationService;
@@ -287,7 +288,7 @@ public class SecurityAndReliabilityAuditVerificationTest {
         StripeProperties badStripe = new StripeProperties();
         badStripe.setApiKey("sk_test_mock_key");
         badStripe.setWebhookSecret("");
-        org.springframework.test.util.ReflectionTestUtils.setField(badStripe, "environment", prodEnv);
+        ReflectionTestUtils.setField(badStripe, "environment", prodEnv);
         assertThrows(IllegalStateException.class, badStripe::validateConfiguration);
     }
 

@@ -4,6 +4,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.FacturaApplicationService;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.command.CreeazaOrdinPlataCommand;
@@ -17,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.Currency;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -85,23 +90,23 @@ public class FourEyesPrincipleTest {
         assertNotNull(ordinId);
 
         // Fara autentificare (null officer si SecurityContext gol) -> trebuie sa respinga (HIGH-02)
-        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
         TransmiteOrdinCommand cmd = new TransmiteOrdinCommand(ordinId, "RO99BTRL0000000000000001", null);
-        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> facturaAppService.transmiteOrdin(cmd),
                 "Fara context autentificat, transmiterea automata trebuie sa fie respinsa cu AccessDeniedException");
 
         // Cu ofiter financiar autentificat distinct de creator -> aproba si transmite folosind ID-ul real din SecurityContext
         UUID authOfficerId = UUID.randomUUID();
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         authOfficerId.toString(), null,
-                        java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_FINANCE")))
+                        List.of(new SimpleGrantedAuthority("ROLE_FINANCE")))
         );
         try {
             assertDoesNotThrow(() -> facturaAppService.transmiteOrdin(cmd));
         } finally {
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
 
         OrdinPlata ordin = ordinRepo.findById(ordinId).orElseThrow();

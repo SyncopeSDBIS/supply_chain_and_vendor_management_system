@@ -7,6 +7,7 @@ import ro.uaic.feaa.sdbis.supplychain.calitate.api.ICalitateModuleApi;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaAprovizionare;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaRepo;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.Lot;
+import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretConformitateCalculator;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.StareComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
@@ -152,7 +153,7 @@ public class ComandaQueryService {
             .average()
             .orElse(0.0);
         BigDecimal leadTimeMediu = BigDecimal.valueOf(avgLeadTime).setScale(1, RoundingMode.HALF_UP);
-        BigDecimal pretConformitate = ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretConformitateCalculator
+        BigDecimal pretConformitate = PretConformitateCalculator
                 .calculeazaConformitatePret(comenzi, comenziInPerioada);
 
         return new IndicatoriOTIFFurnizorView(

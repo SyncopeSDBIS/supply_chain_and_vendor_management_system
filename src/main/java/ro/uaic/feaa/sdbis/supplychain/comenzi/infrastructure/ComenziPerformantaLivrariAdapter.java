@@ -3,6 +3,7 @@ package ro.uaic.feaa.sdbis.supplychain.comenzi.infrastructure;
 import org.springframework.stereotype.Component;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaAprovizionare;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaRepo;
+import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretConformitateCalculator;
 import ro.uaic.feaa.sdbis.supplychain.shared.IFurnizorComandaAdapter;
 import ro.uaic.feaa.sdbis.supplychain.shared.IPerformantaLivrariAdapter;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
@@ -61,7 +62,7 @@ public class ComenziPerformantaLivrariAdapter implements IPerformantaLivrariAdap
                     .multiply(BigDecimal.valueOf(100))
                     .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
 
-        BigDecimal conformitatePret = ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretConformitateCalculator
+        BigDecimal conformitatePret = PretConformitateCalculator
                 .calculeazaConformitatePret(comenzi, comenziInPerioada);
         return new PerformantaLivrariVO(furnizorId, luna, otif, conformitatePret);
     }

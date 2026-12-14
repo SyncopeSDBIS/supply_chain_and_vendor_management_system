@@ -4,6 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.calitate.domain.*;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.api.event.ComandaAprobataPublicEvent;
@@ -45,16 +48,16 @@ public class ComandaWorkflowRemediationTest {
 
     @org.junit.jupiter.api.BeforeEach
     void setUpAdminContext() {
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         UUID.randomUUID().toString(), null,
-                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))
         );
     }
 
     @org.junit.jupiter.api.AfterEach
     void tearDownAdminContext() {
-        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -94,10 +97,10 @@ public class ComandaWorkflowRemediationTest {
         IdComanda comandaId = comandaAppService.creeazaComanda(cmd);
 
         // 3. Execute real approval with MANAGER_DEPARTAMENT authority
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         UUID.randomUUID().toString(), null,
-                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PROCUREMENT")))
+                        List.of(new SimpleGrantedAuthority("ROLE_PROCUREMENT")))
         );
         assertDoesNotThrow(() -> comandaAppService.valideazaSiAproba(comandaId));
 

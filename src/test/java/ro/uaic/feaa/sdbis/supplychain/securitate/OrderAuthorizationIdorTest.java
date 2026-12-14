@@ -11,8 +11,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.application.ComandaApplicationService;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.application.command.AnuleazaComandaCommand;
+import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.Cantitate;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaAprovizionare;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaRepo;
+import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.LinieComanda;
+import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretUnitar;
+import ro.uaic.feaa.sdbis.supplychain.shared.CodMaterial;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 
@@ -42,10 +46,10 @@ public class OrderAuthorizationIdorTest {
         IdComanda comandaId = IdComanda.of(UUID.randomUUID());
         IdFurnizor furnizorId = IdFurnizor.of(UUID.randomUUID());
 
-        ro.uaic.feaa.sdbis.supplychain.comenzi.domain.LinieComanda linie1 = new ro.uaic.feaa.sdbis.supplychain.comenzi.domain.LinieComanda(
-                ro.uaic.feaa.sdbis.supplychain.shared.CodMaterial.of("MAT-IDOR-01"),
-                ro.uaic.feaa.sdbis.supplychain.comenzi.domain.Cantitate.of(5.0, "BUC"),
-                ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretUnitar.of(50.0, "EUR")
+        LinieComanda linie1 = new LinieComanda(
+                CodMaterial.of("MAT-IDOR-01"),
+                Cantitate.of(5.0, "BUC"),
+                PretUnitar.of(50.0, "EUR")
         );
         ComandaAprovizionare comanda = new ComandaAprovizionare(
                 comandaId, "CMD-IDOR-01", furnizorId, buyerA, LocalDate.now(), LocalDate.now().plusDays(10), "DEP-CENTRAL", Collections.singletonList(linie1)
@@ -74,10 +78,10 @@ public class OrderAuthorizationIdorTest {
         IdComanda comandaId = IdComanda.of(UUID.randomUUID());
         IdFurnizor furnizorId = IdFurnizor.of(UUID.randomUUID());
 
-        ro.uaic.feaa.sdbis.supplychain.comenzi.domain.LinieComanda linie2 = new ro.uaic.feaa.sdbis.supplychain.comenzi.domain.LinieComanda(
-                ro.uaic.feaa.sdbis.supplychain.shared.CodMaterial.of("MAT-IDOR-02"),
-                ro.uaic.feaa.sdbis.supplychain.comenzi.domain.Cantitate.of(5.0, "BUC"),
-                ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretUnitar.of(50.0, "EUR")
+        LinieComanda linie2 = new LinieComanda(
+                CodMaterial.of("MAT-IDOR-02"),
+                Cantitate.of(5.0, "BUC"),
+                PretUnitar.of(50.0, "EUR")
         );
         ComandaAprovizionare comanda = new ComandaAprovizionare(
                 comandaId, "CMD-IDOR-02", furnizorId, buyerA, LocalDate.now(), LocalDate.now().plusDays(10), "DEP-CENTRAL", Collections.singletonList(linie2)

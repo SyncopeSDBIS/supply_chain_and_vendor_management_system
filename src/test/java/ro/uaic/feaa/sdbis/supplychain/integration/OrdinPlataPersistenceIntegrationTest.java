@@ -5,6 +5,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.calitate.application.CalitateApplicationService;
 import ro.uaic.feaa.sdbis.supplychain.calitate.application.command.AlocaInspectorCommand;
@@ -103,17 +106,17 @@ public class OrdinPlataPersistenceIntegrationTest {
         ));
 
         // Transmitere la banca prin gateway cu ofiter financiar autentificat distinct
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         UUID.randomUUID().toString(), null,
-                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_FINANCE")))
+                        List.of(new SimpleGrantedAuthority("ROLE_FINANCE")))
         );
         try {
             facturaAppService.transmiteOrdin(new TransmiteOrdinCommand(
                     ordinId, "RO49AAAA1B31007593840099", null
             ));
         } finally {
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
 
         // Evict Hibernate L1 Cache to force direct read from database

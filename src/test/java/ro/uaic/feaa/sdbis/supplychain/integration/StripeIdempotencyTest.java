@@ -4,21 +4,32 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.StripeWebhookProcessingService;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.dto.WebhookProcessingResultDTO;
+import ro.uaic.feaa.sdbis.supplychain.facturi.domain.FacturaFurnizor;
+import ro.uaic.feaa.sdbis.supplychain.facturi.domain.FacturaRepo;
+import ro.uaic.feaa.sdbis.supplychain.facturi.domain.LinieFactura;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.OrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma;
 import ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure.StripeBancaPlataAdapter;
 import ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure.StripeProperties;
+import ro.uaic.feaa.sdbis.supplychain.shared.CodMaterial;
 import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
+import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
+import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 import ro.uaic.feaa.sdbis.supplychain.shared.InboxRepo;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Collections;
+import java.util.Currency;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-@org.springframework.transaction.annotation.Transactional
+@Transactional
 @DisplayName("Stripe Financial Gateway & Webhook Safety Tests (FIX CONC-CRIT-01)")
 public class StripeIdempotencyTest {
 
@@ -32,7 +43,7 @@ public class StripeIdempotencyTest {
     private StripeWebhookProcessingService webhookProcessingService;
 
     @Autowired
-    private ro.uaic.feaa.sdbis.supplychain.facturi.domain.FacturaRepo facturaRepo;
+    private FacturaRepo facturaRepo;
 
     @Autowired(required = false)
     private InboxRepo inboxRepo;
@@ -41,15 +52,15 @@ public class StripeIdempotencyTest {
     @DisplayName("CONC-CRIT-01: Transmiterea unui ordin de plata ataseaza referinta si se executa cu succes")
     void testTransmiteOrdinPlataWithIdempotency() {
         UUID creatorId = UUID.randomUUID();
-        ro.uaic.feaa.sdbis.supplychain.facturi.domain.FacturaFurnizor f = new ro.uaic.feaa.sdbis.supplychain.facturi.domain.FacturaFurnizor(
-                UUID.randomUUID(), "FACT-STRIPE-01", "1101", java.time.LocalDate.now(), java.time.LocalDate.now().plusDays(30),
-                ro.uaic.feaa.sdbis.supplychain.shared.IdComanda.of(UUID.randomUUID()),
-                ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor.of(UUID.randomUUID()),
-                java.util.Collections.singletonList(new ro.uaic.feaa.sdbis.supplychain.facturi.domain.LinieFactura(
-                        ro.uaic.feaa.sdbis.supplychain.shared.CodMaterial.of("MAT-01"),
-                        java.math.BigDecimal.ONE, "BUC", Suma.of(1500.0, "EUR"), java.math.BigDecimal.valueOf(0.19)
+        FacturaFurnizor f = new FacturaFurnizor(
+                UUID.randomUUID(), "FACT-STRIPE-01", "1101", LocalDate.now(), LocalDate.now().plusDays(30),
+                IdComanda.of(UUID.randomUUID()),
+                IdFurnizor.of(UUID.randomUUID()),
+                Collections.singletonList(new LinieFactura(
+                        CodMaterial.of("MAT-01"),
+                        BigDecimal.ONE, "BUC", Suma.of(1500.0, "EUR"), BigDecimal.valueOf(0.19)
                 )),
-                java.util.Currency.getInstance("EUR")
+                Currency.getInstance("EUR")
         );
         f.trimiteLaVerificare();
         f.aproba();

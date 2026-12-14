@@ -1,13 +1,21 @@
 package ro.uaic.feaa.sdbis.supplychain.facturi.application;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,12 +56,6 @@ import ro.uaic.feaa.sdbis.supplychain.shared.InboxRepo;
 import ro.uaic.feaa.sdbis.supplychain.shared.OutboxRepo;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.ApplicationService;
 import ro.uaic.feaa.sdbis.supplychain.shared.fx.ExchangeRateService;
-
-import java.time.LocalDate;
-import java.util.List;
-import java.util.NoSuchElementException;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Application Service orchestrating use cases for Invoicing, 3-Way Matching,
@@ -342,11 +344,11 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
             throw new IllegalStateException("Furnizorul este blocat. Platile sunt oprite!");
         }
 
-        java.math.BigDecimal ordineActive = ordinRepo.sumActivePendingOrdersByFactura(f.getIdFactura());
+        BigDecimal ordineActive = ordinRepo.sumActivePendingOrdersByFactura(f.getIdFactura());
         Suma restDePlata = f.calculeazaRestDePlata();
-        java.math.BigDecimal disponibil = restDePlata.getValoare().subtract(ordineActive);
-        if (disponibil.compareTo(java.math.BigDecimal.ZERO) < 0) {
-            disponibil = java.math.BigDecimal.ZERO;
+        BigDecimal disponibil = restDePlata.getValoare().subtract(ordineActive);
+        if (disponibil.compareTo(BigDecimal.ZERO) < 0) {
+            disponibil = BigDecimal.ZERO;
         }
         if (cmd.suma().getValoare().compareTo(disponibil) > 0) {
             throw new IllegalStateException("Suma ordinului (" + cmd.suma().getValoare()
@@ -461,20 +463,20 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
         if (ordin.getStareOrdin() == StareOrdinPlata.Creat && !ordin.getSuma().esteMaiMareDecat(prag10k)) {
             UUID ofiterId = cmd.ofiterId();
             if (ofiterId == null) {
-                org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                Authentication auth = SecurityContextHolder.getContext().getAuthentication();
                 if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
                     String name = auth.getName();
                     if (name != null && !name.isBlank()) {
                         try {
                             ofiterId = UUID.fromString(name);
                         } catch (IllegalArgumentException ignored) {
-                            ofiterId = UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            ofiterId = UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
                         }
                     }
                 }
             }
             if (ofiterId == null) {
-                throw new org.springframework.security.access.AccessDeniedException(
+                throw new AccessDeniedException(
                         "Autentificare obligatorie pentru aprobarea si transmiterea ordinului de plata (Four-Eyes Principle).");
             }
             if (ofiterId.equals(ordin.getCreatDe())) {
@@ -489,7 +491,7 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
         return ordin;
     }
 
-    private Suma resolveApprovalThreshold(java.util.Currency targetCurrency) {
+    private Suma resolveApprovalThreshold(Currency targetCurrency) {
         if (targetCurrency == null) {
             return OrdinPlata.PRAG_APROBARE_DEFAULT;
         }
@@ -497,7 +499,7 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
         if ("EUR".equalsIgnoreCase(code) || exchangeRateService == null) {
             return Suma.of(OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), code);
         }
-        java.math.BigDecimal converted = exchangeRateService.convert(
+        BigDecimal converted = exchangeRateService.convert(
                 OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), "EUR", code);
         return new Suma(converted, targetCurrency);
     }
@@ -525,7 +527,7 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
             if (stripeAmountMinorUnits == null || stripeCurrency == null || stripeCurrency.isBlank()) {
                 throw new IllegalArgumentException("Webhook-ul Stripe nu contine suma sau moneda valida pentru ordinul " + ordinId);
             }
-            java.util.Currency expectedCurrency = ordin.getSuma().getMoneda();
+            Currency expectedCurrency = ordin.getSuma().getMoneda();
             if (!expectedCurrency.getCurrencyCode().equalsIgnoreCase(stripeCurrency.trim())) {
                 throw new IllegalArgumentException("Moneda din webhook Stripe (" + stripeCurrency
                         + ") nu corespunde monedei ordinului (" + expectedCurrency.getCurrencyCode() + ")");
@@ -533,7 +535,7 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
             int fractionDigits = Math.max(0, expectedCurrency.getDefaultFractionDigits());
             long expectedMinorUnits = ordin.getSuma().getValoare()
                     .movePointRight(fractionDigits)
-                    .setScale(0, java.math.RoundingMode.HALF_UP)
+                    .setScale(0, RoundingMode.HALF_UP)
                     .longValueExact();
             if (stripeAmountMinorUnits.longValue() != expectedMinorUnits) {
                 throw new IllegalArgumentException("Suma din webhook Stripe (" + stripeAmountMinorUnits

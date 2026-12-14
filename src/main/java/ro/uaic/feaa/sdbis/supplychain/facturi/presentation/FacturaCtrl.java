@@ -318,13 +318,13 @@ public class FacturaCtrl {
 
         String numarNir = (req.numarNIR() != null && !req.numarNIR().isBlank())
                 ? req.numarNIR().trim()
-                : "NIR-" + java.time.LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                : "NIR-" + LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
         UUID nirId = appService.inregistreazaNIRManual(new GenereazaNIRCommand(
                 numarNir,
                 IdComanda.of(req.comandaId()),
                 req.eventSursaId() != null ? req.eventSursaId() : UUID.randomUUID(),
-                req.dataReception() != null ? req.dataReception() : java.time.LocalDate.now(),
+                req.dataReception() != null ? req.dataReception() : LocalDate.now(),
                 linii));
 
         return new ResponseEntity<>(new NirCreatResponse(nirId, numarNir, "Inregistrat"), HttpStatus.CREATED);

@@ -26,6 +26,7 @@ import ro.uaic.feaa.sdbis.supplychain.facturi.application.port.IStripeConfigPort
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.OrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.OrdinPlataRepo;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.StareOrdinPlata;
+import ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma;
 import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
 import ro.uaic.feaa.sdbis.supplychain.shared.fx.ExchangeRateService;
 
@@ -33,6 +34,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Interactive Stripe Elements PaymentIntent Controller (V1 + alias /api/payments).
@@ -239,7 +241,7 @@ public class StripePaymentsV1Ctrl {
                 if (ordin.getStareOrdin() == StareOrdinPlata.Aprobat
                         || ordin.getStareOrdin() == StareOrdinPlata.Creat
                         || ordin.getStareOrdin() == StareOrdinPlata.RespinsDeBanca) {
-                    ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma prag = resolveApprovalThreshold(ordin.getSuma().getMoneda());
+                    Suma prag = resolveApprovalThreshold(ordin.getSuma().getMoneda());
                     ordin.transmiteLaBanca(prag);
                 }
                 ordin.ataseazaReferintaBancara(intent.getId());
@@ -270,7 +272,7 @@ public class StripePaymentsV1Ctrl {
         }
     }
 
-    private <T> T executeInTransaction(boolean readOnly, java.util.function.Supplier<T> action) {
+    private <T> T executeInTransaction(boolean readOnly, Supplier<T> action) {
         if (transactionTemplate == null) {
             return action.get();
         }
@@ -370,18 +372,18 @@ public class StripePaymentsV1Ctrl {
         return apiKey.trim();
     }
 
-    private ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma resolveApprovalThreshold(java.util.Currency targetCurrency) {
+    private Suma resolveApprovalThreshold(Currency targetCurrency) {
         if (targetCurrency == null) {
             return OrdinPlata.PRAG_APROBARE_DEFAULT;
         }
         String code = targetCurrency.getCurrencyCode();
         if ("EUR".equalsIgnoreCase(code) || exchangeRateService == null) {
-            return ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma.of(
+            return Suma.of(
                     OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), code);
         }
         BigDecimal converted = exchangeRateService.convert(
                 OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), "EUR", code);
-        return new ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma(converted, targetCurrency);
+        return new Suma(converted, targetCurrency);
     }
 
     private String resolveKeyMode(String apiKey) {

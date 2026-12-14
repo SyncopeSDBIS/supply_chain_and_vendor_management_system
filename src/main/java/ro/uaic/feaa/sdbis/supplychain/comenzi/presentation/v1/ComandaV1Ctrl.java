@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -68,7 +69,7 @@ public class ComandaV1Ctrl {
     public ComandaV1Ctrl(ComandaApplicationService appService,
                          ComandaQueryService queryService,
                          ComandaRepo comandaRepo,
-                         @org.springframework.beans.factory.annotation.Autowired(required = false) IApprovalAuthorityService authorityService) {
+                         @Autowired(required = false) IApprovalAuthorityService authorityService) {
         this.appService = appService;
         this.queryService = queryService;
         this.comandaRepo = comandaRepo;

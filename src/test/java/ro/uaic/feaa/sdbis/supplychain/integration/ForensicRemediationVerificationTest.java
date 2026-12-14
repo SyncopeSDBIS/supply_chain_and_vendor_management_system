@@ -14,6 +14,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.calitate.domain.ActiuneCorectiva;
@@ -93,7 +95,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@org.springframework.test.context.TestPropertySource(properties = "security.public-registration.enabled=true")
+@TestPropertySource(properties = "security.public-registration.enabled=true")
 @DisplayName("Forensic Remediation Verification Test Suite (All 20 Audit Findings)")
 public class ForensicRemediationVerificationTest {
 
@@ -496,7 +498,7 @@ public class ForensicRemediationVerificationTest {
         }
 
         @Test
-        @org.springframework.security.test.context.support.WithMockUser(username = "admin", roles = {"ADMIN"})
+        @WithMockUser(username = "admin", roles = {"ADMIN"})
         @DisplayName("SEC-F02: Upload-ul de documente valideaza dimensiunea maxima, extensia si sanitizeaza numele")
         void testSecF02_DocumentUploadSecurityValidation() {
                 UUID refId = UUID.randomUUID();

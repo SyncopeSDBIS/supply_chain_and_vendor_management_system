@@ -11,6 +11,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -33,7 +34,7 @@ import jakarta.xml.bind.annotation.XmlTransient;
 public class Lot implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    @jakarta.persistence.Version
+    @Version
     @Column(name = "version")
     private Long version = 0L;
 

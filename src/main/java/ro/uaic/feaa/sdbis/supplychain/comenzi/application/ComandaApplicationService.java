@@ -3,7 +3,11 @@ package ro.uaic.feaa.sdbis.supplychain.comenzi.application;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import java.nio.charset.StandardCharsets;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.api.event.ComandaAnulataPublicEvent;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.api.event.ComandaAprobataPublicEvent;
@@ -256,9 +260,9 @@ public class ComandaApplicationService implements IComandaWorkflowService {
     }
 
     private void validaProprietateCumparator(ComandaAprovizionare comanda) {
-        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Acces interzis: Autentificare obligatorie pentru operatiuni pe comanda.");
         }
         boolean isAdmin = auth.getAuthorities().stream().anyMatch(a ->
@@ -272,22 +276,22 @@ public class ComandaApplicationService implements IComandaWorkflowService {
         try {
             callerId = UUID.fromString(principalName);
         } catch (IllegalArgumentException ignored) {
-            callerId = UUID.nameUUIDFromBytes(principalName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            callerId = UUID.nameUUIDFromBytes(principalName.getBytes(StandardCharsets.UTF_8));
         }
 
         if (comanda.getCumparatorId() != null && !comanda.getCumparatorId().equals(callerId)
                 && !principalName.equalsIgnoreCase(comanda.getCumparatorId().toString())) {
             log.warn("[IDOR Alert] Utilizatorul '{}' a incercat sa modifice comanda apartinand cumparatorului '{}'",
                     principalName, comanda.getCumparatorId());
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Acces interzis: Comanda nu apartine utilizatorului curent (protectie IDOR/BOLA).");
         }
     }
 
     private void validaProprietateFurnizor(ComandaAprovizionare comanda) {
-        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Acces interzis: Autentificare obligatorie pentru operatiunile furnizorului.");
         }
         boolean isAdmin = auth.getAuthorities().stream().anyMatch(a ->
@@ -301,14 +305,14 @@ public class ComandaApplicationService implements IComandaWorkflowService {
         try {
             callerId = UUID.fromString(principalName);
         } catch (IllegalArgumentException ignored) {
-            callerId = UUID.nameUUIDFromBytes(principalName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            callerId = UUID.nameUUIDFromBytes(principalName.getBytes(StandardCharsets.UTF_8));
         }
 
         if (comanda.getFurnizorId() != null && !comanda.getFurnizorId().getValue().equals(callerId)
                 && !principalName.equalsIgnoreCase(comanda.getFurnizorId().getValue().toString())) {
             log.warn("[IDOR Alert] Utilizatorul '{}' a incercat sa confirme/refuze comanda apartinand furnizorului '{}'",
                     principalName, comanda.getFurnizorId().getValue());
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Acces interzis: Comanda este adresata unui alt furnizor (protectie IDOR/BOLA).");
         }
     }
@@ -429,7 +433,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
             }
             nivelAprobare = determinaNivelDinAutoritati(auth.getAuthorities(), nivelNecesar);
         } else {
-            throw new org.springframework.security.access.AccessDeniedException(
+            throw new AccessDeniedException(
                     "Acces interzis: Autentificare obligatorie pentru aprobarea comenzii.");
         }
 

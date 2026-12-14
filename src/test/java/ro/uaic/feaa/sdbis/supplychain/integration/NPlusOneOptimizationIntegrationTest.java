@@ -4,6 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.calitate.application.CalitateModuleFacade;
 import ro.uaic.feaa.sdbis.supplychain.calitate.domain.*;
@@ -62,16 +65,16 @@ public class NPlusOneOptimizationIntegrationTest {
                 LocalDate.now(), LocalDate.now().plusDays(10), "Depozit Iasi", List.of(linie)
         ));
 
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         UUID.randomUUID().toString(), null,
-                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))
         );
         try {
             comandaAppService.valideazaSiAproba(cId);
             comandaAppService.confirmaComanda(new ConfirmaComandaCommand(cId, LocalDate.now().plusDays(8)));
         } finally {
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
 
         // OTIF Calculation - calls findAllWithLiniiAndLoturi(fId) which loads lines and lots in exactly 2 queries

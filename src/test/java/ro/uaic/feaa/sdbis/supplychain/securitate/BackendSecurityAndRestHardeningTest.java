@@ -16,6 +16,7 @@ import ro.uaic.feaa.sdbis.supplychain.securitate.v1.AutentificareV1Ctrl;
 import ro.uaic.feaa.sdbis.supplychain.shared.DocumentStorageService;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
 
@@ -149,8 +150,8 @@ class BackendSecurityAndRestHardeningTest {
         UserAccountEntity persisted = userAccountRepository.findByUsername(username).orElseThrow();
         assertEquals(5, persisted.getFailedLoginAttempts(), "failedLoginAttempts should be 5");
         assertNotNull(persisted.getLockedUntil(), "lockedUntil should be persisted after 5 failures");
-        assertTrue(persisted.isLocked(java.time.Instant.now()),
-                () -> "Expected lockedUntil (" + persisted.getLockedUntil() + ") to be after now (" + java.time.Instant.now() + ")");
+        assertTrue(persisted.isLocked(Instant.now()),
+                () -> "Expected lockedUntil (" + persisted.getLockedUntil() + ") to be after now (" + Instant.now() + ")");
 
         // Even with the right password, the 6th attempt must be blocked with 423 Locked
         String rightPayload = "{\"username\":\"" + username + "\",\"password\":\"CorrectPass123!\"}";

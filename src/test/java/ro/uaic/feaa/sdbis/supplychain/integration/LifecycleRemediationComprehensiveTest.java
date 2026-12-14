@@ -6,6 +6,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.calitate.domain.*;
@@ -57,16 +60,16 @@ public class LifecycleRemediationComprehensiveTest {
 
     @org.junit.jupiter.api.BeforeEach
     void setUpAdminContext() {
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         UUID.randomUUID().toString(), null,
-                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))
         );
     }
 
     @org.junit.jupiter.api.AfterEach
     void tearDownAdminContext() {
-        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
     }
 
     private IdFurnizor creeazaFurnizorAprobat() {
@@ -115,10 +118,10 @@ public class LifecycleRemediationComprehensiveTest {
         assertEquals(StareComanda.Solicitat, comandaInainte.getStareComanda());
 
         // Approval with RESPONSABIL_ACHIZITII authority for 5,000 RON order
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         UUID.randomUUID().toString(), null,
-                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PROCUREMENT")))
+                        List.of(new SimpleGrantedAuthority("ROLE_PROCUREMENT")))
         );
         comandaAppService.valideazaSiAproba(cId);
         setUpAdminContext();

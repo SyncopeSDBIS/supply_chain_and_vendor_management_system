@@ -4,6 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.calitate.domain.Furnizor;
 import ro.uaic.feaa.sdbis.supplychain.calitate.domain.FurnizorRepo;
@@ -80,10 +83,10 @@ public class OutboxAndMessagingIntegrationTest {
 
         IdComanda comandaId = comandaAppService.creeazaComanda(createCmd);
 
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
                         UUID.randomUUID().toString(), null,
-                        Collections.singletonList(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+                        Collections.singletonList(new SimpleGrantedAuthority("ROLE_ADMIN")))
         );
         try {
             // Approves order per policies (transition Solicitat -> Aprobat)
@@ -110,7 +113,7 @@ public class OutboxAndMessagingIntegrationTest {
             comandaId, lotId, Cantitate.of(100.0, "KG")
         ));
         } finally {
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
 
         // Dispatch evenimente nepublicate
