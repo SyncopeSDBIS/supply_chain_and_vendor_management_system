@@ -149,6 +149,10 @@ public class DashboardV1Ctrl {
             String reportingCurrency,
             String fxSource,
             LocalDate fxAsOfDate,
+            boolean fxLive,
+            boolean fxStale,
+            Instant fxFetchedAt,
+            List<String> supportedCurrencies,
             Map<String, BigDecimal> fxRates,
             LocalDate fromDate,
             LocalDate toDate,
@@ -218,7 +222,7 @@ public class DashboardV1Ctrl {
         for (ComandaListItemView o : allOrders) {
             String stName = o.stareComanda() != null ? o.stareComanda().name() : "Unknown";
             BigDecimal rawVal = o.valoareTotalaEstimata() != null ? o.valoareTotalaEstimata() : BigDecimal.ZERO;
-            BigDecimal convertedVal = exchangeRateService.convert(rawVal, o.moneda(), reportingCurrency);
+            BigDecimal convertedVal = exchangeRateService.convert(rawVal, o.moneda(), reportingCurrency, o.dataComanda());
 
             statusCountMap.merge(stName, 1, Integer::sum);
             statusValueMap.merge(stName, convertedVal, BigDecimal::add);
@@ -379,6 +383,10 @@ public class DashboardV1Ctrl {
                 reportingCurrency,
                 fxSnapshot.source(),
                 fxSnapshot.asOfDate(),
+                fxSnapshot.live(),
+                fxSnapshot.stale(),
+                fxSnapshot.fetchedAt(),
+                fxSnapshot.supportedCurrencies(),
                 fxSnapshot.ratesToBase(),
                 fromDate,
                 today,
@@ -434,7 +442,7 @@ public class DashboardV1Ctrl {
             if (orderCounts.containsKey(key)) {
                 orderCounts.merge(key, 1, Integer::sum);
                 BigDecimal rawVal = o.valoareTotalaEstimata() != null ? o.valoareTotalaEstimata() : BigDecimal.ZERO;
-                BigDecimal val = exchangeRateService.convert(rawVal, o.moneda(), reportingCurrency);
+                BigDecimal val = exchangeRateService.convert(rawVal, o.moneda(), reportingCurrency, d);
                 orderVolumes.merge(key, val, BigDecimal::add);
             }
         }
@@ -448,7 +456,7 @@ public class DashboardV1Ctrl {
             String key = monthly ? YearMonth.from(d).toString() : d.toString();
             if (settledVolumes.containsKey(key) && op.getSuma() != null && op.getSuma().getValoare() != null) {
                 String opCur = op.getSuma().getMoneda() != null ? op.getSuma().getMoneda().getCurrencyCode() : "RON";
-                BigDecimal converted = exchangeRateService.convert(op.getSuma().getValoare(), opCur, reportingCurrency);
+                BigDecimal converted = exchangeRateService.convert(op.getSuma().getValoare(), opCur, reportingCurrency, d);
                 settledVolumes.merge(key, converted, BigDecimal::add);
             }
         }

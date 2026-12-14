@@ -31,7 +31,7 @@ public class ComenziAdapterRest implements IComenziAdapter {
                 .orElseThrow(() -> new IllegalArgumentException("Comanda nu a fost gasita: " + id));
 
         List<LinieSumar> linii = dto.linii().stream()
-            .map(l -> new LinieSumar(CodMaterial.of(l.material()), l.cantitate(), l.pretUnitar()))
+            .map(l -> new LinieSumar(CodMaterial.of(l.material()), l.cantitate(), l.pretUnitar(), l.moneda()))
             .collect(Collectors.toList());
         return new ComandaSummaryVO(IdComanda.of(dto.idComanda()), linii);
     }

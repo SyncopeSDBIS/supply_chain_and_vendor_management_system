@@ -10,11 +10,16 @@ import java.util.Objects;
 public record LinieSumar(
     CodMaterial material,
     BigDecimal cantitateComandata,
-    BigDecimal pretUnitar
+    BigDecimal pretUnitar,
+    String moneda
 ) implements Serializable {
     public LinieSumar {
         Objects.requireNonNull(material, "material cannot be null");
         Objects.requireNonNull(cantitateComandata, "cantitateComandata cannot be null");
         Objects.requireNonNull(pretUnitar, "pretUnitar cannot be null");
+    }
+
+    public LinieSumar(CodMaterial material, BigDecimal cantitateComandata, BigDecimal pretUnitar) {
+        this(material, cantitateComandata, pretUnitar, null);
     }
 }

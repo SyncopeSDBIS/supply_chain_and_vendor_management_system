@@ -19,6 +19,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import ro.uaic.feaa.sdbis.supplychain.securitate.RevokedTokenRepository;
 import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
+import ro.uaic.feaa.sdbis.supplychain.shared.fx.ExchangeRateService;
 
 /**
  * Cele 4 Schedulere de Business conforme cu Tabelul 1.1 si Sectiunea 8 din Master Blueprint:
@@ -43,6 +44,7 @@ public class BusinessSchedulers {
     private final DistributedLockService distributedLockService;
     private final IJurnalAudit jurnalAudit;
     private final ObjectProvider<RevokedTokenRepository> revokedTokenRepositoryProvider;
+    private final ObjectProvider<ExchangeRateService> exchangeRateServiceProvider;
 
     public BusinessSchedulers(IComenziModuleApi comenziApi,
                               ICalitateModuleApi calitateApi,
@@ -50,7 +52,7 @@ public class BusinessSchedulers {
                               OutboxRepo outboxRepo,
                               InboxRepo inboxRepo,
                               DistributedLockService distributedLockService) {
-        this(comenziApi, calitateApi, facturiApi, outboxRepo, inboxRepo, distributedLockService, null, null);
+        this(comenziApi, calitateApi, facturiApi, outboxRepo, inboxRepo, distributedLockService, null, null, null);
     }
 
     public BusinessSchedulers(IComenziModuleApi comenziApi,
@@ -60,7 +62,7 @@ public class BusinessSchedulers {
                               InboxRepo inboxRepo,
                               DistributedLockService distributedLockService,
                               IJurnalAudit jurnalAudit) {
-        this(comenziApi, calitateApi, facturiApi, outboxRepo, inboxRepo, distributedLockService, jurnalAudit, null);
+        this(comenziApi, calitateApi, facturiApi, outboxRepo, inboxRepo, distributedLockService, jurnalAudit, null, null);
     }
 
     @Autowired
@@ -71,7 +73,8 @@ public class BusinessSchedulers {
                               InboxRepo inboxRepo,
                               DistributedLockService distributedLockService,
                               @Autowired(required = false) IJurnalAudit jurnalAudit,
-                              @Autowired(required = false) ObjectProvider<RevokedTokenRepository> revokedTokenRepositoryProvider) {
+                              @Autowired(required = false) ObjectProvider<RevokedTokenRepository> revokedTokenRepositoryProvider,
+                              @Autowired(required = false) ObjectProvider<ExchangeRateService> exchangeRateServiceProvider) {
         this.comenziApi = comenziApi;
         this.calitateApi = calitateApi;
         this.facturiApi = facturiApi;
@@ -80,6 +83,7 @@ public class BusinessSchedulers {
         this.distributedLockService = distributedLockService;
         this.jurnalAudit = jurnalAudit;
         this.revokedTokenRepositoryProvider = revokedTokenRepositoryProvider;
+        this.exchangeRateServiceProvider = exchangeRateServiceProvider;
     }
 
     @Scheduled(cron = "0 0 * * * *")
@@ -185,6 +189,31 @@ public class BusinessSchedulers {
             log.info("[Retention Audit Archival] Successfully archived {} aged audit records (>90 days) into cold storage.", totalArchived);
         } finally {
             distributedLockService.releaseLock("archiveOldAuditLogs");
+        }
+    }
+
+    /**
+     * Weekday job at 13:05 Europe/Bucharest (immediately after BNR publishes official daily rates at 13:00).
+     * Synchronizes live BNR/ECB FX rates and persists them into fx_rates for historical valuation.
+     */
+    @Scheduled(cron = "0 5 13 * * MON-FRI", zone = "Europe/Bucharest")
+    public void syncDailyBnrFxRates() {
+        if (!distributedLockService.tryLock("syncDailyBnrFxRates", Duration.ofMinutes(30))) {
+            log.info("[Scheduler] Job 'syncDailyBnrFxRates' already executed by another node.");
+            return;
+        }
+        try {
+            ExchangeRateService fxService = exchangeRateServiceProvider != null
+                    ? exchangeRateServiceProvider.getIfAvailable()
+                    : null;
+            if (fxService == null) {
+                return;
+            }
+            ExchangeRateService.FxSnapshot snapshot = fxService.forceRefresh("RON");
+            log.info("[Scheduler] Daily FX sync complete: source={}, asOfDate={}, live={}, currencies={}",
+                    snapshot.source(), snapshot.asOfDate(), snapshot.live(), snapshot.supportedCurrencies().size());
+        } finally {
+            distributedLockService.releaseLock("syncDailyBnrFxRates");
         }
     }
 }

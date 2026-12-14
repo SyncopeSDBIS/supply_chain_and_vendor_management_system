@@ -102,7 +102,7 @@ public class FacturaCtrlRestTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(payload))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.error").value("Semnatura Stripe invalida"));
+            .andExpect(jsonPath("$.error").value("Invalid Stripe webhook signature"));
     }
 
     @Test

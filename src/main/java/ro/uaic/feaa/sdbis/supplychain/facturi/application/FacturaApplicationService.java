@@ -47,6 +47,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 import ro.uaic.feaa.sdbis.supplychain.shared.InboxRepo;
 import ro.uaic.feaa.sdbis.supplychain.shared.OutboxRepo;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.ApplicationService;
+import ro.uaic.feaa.sdbis.supplychain.shared.fx.ExchangeRateService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -79,6 +80,7 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
     private final ReconciliereService reconciliereService;
     private final IBancaPlataProvider bancaProvider;
     private final TransactionTemplate transactionTemplate;
+    private final ExchangeRateService exchangeRateService;
 
     public FacturaApplicationService(FacturaRepo facturaRepo,
             NIRRepo nirRepo,
@@ -90,7 +92,24 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
             IJurnalAudit jurnalAudit,
             ReconciliereService reconciliereService,
             IBancaPlataProvider bancaProvider,
-            @Autowired(required = false) TransactionTemplate transactionTemplate) {
+            TransactionTemplate transactionTemplate) {
+        this(facturaRepo, nirRepo, ordinRepo, furnizoriBlocatiRepo, outboxRepo, inboxRepo,
+                comenziAdapter, jurnalAudit, reconciliereService, bancaProvider, transactionTemplate, null);
+    }
+
+    @Autowired
+    public FacturaApplicationService(FacturaRepo facturaRepo,
+            NIRRepo nirRepo,
+            OrdinPlataRepo ordinRepo,
+            FurnizoriBlocatiRepo furnizoriBlocatiRepo,
+            OutboxRepo outboxRepo,
+            InboxRepo inboxRepo,
+            IComenziAdapter comenziAdapter,
+            IJurnalAudit jurnalAudit,
+            ReconciliereService reconciliereService,
+            IBancaPlataProvider bancaProvider,
+            @Autowired(required = false) TransactionTemplate transactionTemplate,
+            @Autowired(required = false) ExchangeRateService exchangeRateService) {
         this.facturaRepo = facturaRepo;
         this.nirRepo = nirRepo;
         this.ordinRepo = ordinRepo;
@@ -102,6 +121,7 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
         this.reconciliereService = reconciliereService;
         this.bancaProvider = bancaProvider;
         this.transactionTemplate = transactionTemplate;
+        this.exchangeRateService = exchangeRateService;
     }
 
     @Transactional
@@ -290,7 +310,8 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
             nir.trimiteLaReconciliere();
         }
 
-        RezultatReconciliere res = reconciliereService.reconciliaza(f, listaNiruri, comanda, Toleranta.standard());
+        RezultatReconciliere res = reconciliereService.reconciliaza(
+                f, listaNiruri, comanda, Toleranta.standard(), exchangeRateService);
 
         if (res.aprobata()) {
             f.aproba();
@@ -435,7 +456,8 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
 
         // FIX DOM-CRIT-01: Strict Four-Eyes Principle (Segregation of Duties - SoD).
         // The approving/transmitting officer CANNOT be the same person who created the payment order.
-        Suma prag10k = Suma.of(10000.0, ordin.getSuma().getMoneda().getCurrencyCode());
+        // Approval threshold is canonical 10,000 EUR converted into the payment order's currency via live FX.
+        Suma prag10k = resolveApprovalThreshold(ordin.getSuma().getMoneda());
         if (ordin.getStareOrdin() == StareOrdinPlata.Creat && !ordin.getSuma().esteMaiMareDecat(prag10k)) {
             UUID ofiterId = cmd.ofiterId();
             if (ofiterId == null) {
@@ -462,9 +484,22 @@ public class FacturaApplicationService implements IFacturaWorkflowService {
             ordin.aproba(ofiterId);
         }
 
-        ordin.transmiteLaBanca();
+        ordin.transmiteLaBanca(prag10k);
         ordinRepo.save(ordin);
         return ordin;
+    }
+
+    private Suma resolveApprovalThreshold(java.util.Currency targetCurrency) {
+        if (targetCurrency == null) {
+            return OrdinPlata.PRAG_APROBARE_DEFAULT;
+        }
+        String code = targetCurrency.getCurrencyCode();
+        if ("EUR".equalsIgnoreCase(code) || exchangeRateService == null) {
+            return Suma.of(OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), code);
+        }
+        java.math.BigDecimal converted = exchangeRateService.convert(
+                OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), "EUR", code);
+        return new Suma(converted, targetCurrency);
     }
 
     @Transactional(rollbackFor = Exception.class)

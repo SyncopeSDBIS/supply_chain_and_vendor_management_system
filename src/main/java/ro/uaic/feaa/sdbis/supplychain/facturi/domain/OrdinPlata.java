@@ -123,11 +123,21 @@ public class OrdinPlata implements Serializable {
     public static final Suma PRAG_APROBARE_DEFAULT = Suma.of(10000.0, "EUR");
 
     public void transmiteLaBanca() {
+        transmiteLaBanca(Suma.of(10000.0, this.suma.getMoneda().getCurrencyCode()));
+    }
+
+    /**
+     * Transmits the payment order to the banking/Stripe gateway, validating that unapproved orders
+     * do not exceed the FX-converted 10,000 EUR approval threshold expressed in this order's currency.
+     */
+    public void transmiteLaBanca(Suma pragAprobareInMonedaOrdinului) {
         if (this.stareOrdin == StareOrdinPlata.Creat) {
-            Suma pragMoneda = Suma.of(10000.0, this.suma.getMoneda().getCurrencyCode());
-            if (necesitaAprobareSuplimentara(pragMoneda)) {
+            Suma prag = pragAprobareInMonedaOrdinului != null
+                    ? pragAprobareInMonedaOrdinului
+                    : Suma.of(10000.0, this.suma.getMoneda().getCurrencyCode());
+            if (necesitaAprobareSuplimentara(prag)) {
                 throw new IllegalStateException("Ordinul de plata cu valoarea de " + suma +
-                        " depaseste pragul de autorizare si necesita aprobare financiara prealabila inainte de transmitere. Stare: " + stareOrdin);
+                        " depaseste pragul de autorizare (" + prag + ") si necesita aprobare financiara prealabila inainte de transmitere. Stare: " + stareOrdin);
             }
         }
         if (this.stareOrdin != StareOrdinPlata.Aprobat

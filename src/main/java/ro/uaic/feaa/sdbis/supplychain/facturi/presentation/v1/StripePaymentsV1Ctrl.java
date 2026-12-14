@@ -27,6 +27,7 @@ import ro.uaic.feaa.sdbis.supplychain.facturi.domain.OrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.OrdinPlataRepo;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.StareOrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
+import ro.uaic.feaa.sdbis.supplychain.shared.fx.ExchangeRateService;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -50,12 +51,13 @@ public class StripePaymentsV1Ctrl {
     private final IStripeConfigPort stripeConfig;
     private final IJurnalAudit jurnalAudit;
     private final TransactionTemplate transactionTemplate;
+    private final ExchangeRateService exchangeRateService;
 
     public StripePaymentsV1Ctrl(OrdinPlataRepo ordinRepo,
                                 FacturaApplicationService facturaService,
                                 IStripeConfigPort stripeConfig,
                                 IJurnalAudit jurnalAudit) {
-        this(ordinRepo, facturaService, stripeConfig, jurnalAudit, null);
+        this(ordinRepo, facturaService, stripeConfig, jurnalAudit, null, null);
     }
 
     @Autowired
@@ -63,12 +65,14 @@ public class StripePaymentsV1Ctrl {
                                 FacturaApplicationService facturaService,
                                 IStripeConfigPort stripeConfig,
                                 IJurnalAudit jurnalAudit,
-                                @Autowired(required = false) PlatformTransactionManager transactionManager) {
+                                @Autowired(required = false) PlatformTransactionManager transactionManager,
+                                @Autowired(required = false) ExchangeRateService exchangeRateService) {
         this.ordinRepo = ordinRepo;
         this.facturaService = facturaService;
         this.stripeConfig = stripeConfig;
         this.jurnalAudit = jurnalAudit;
         this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+        this.exchangeRateService = exchangeRateService;
     }
 
     public record CreateIntentRequest(@NotNull(message = "ordinPlataId este obligatoriu") UUID ordinPlataId) {}
@@ -235,7 +239,8 @@ public class StripePaymentsV1Ctrl {
                 if (ordin.getStareOrdin() == StareOrdinPlata.Aprobat
                         || ordin.getStareOrdin() == StareOrdinPlata.Creat
                         || ordin.getStareOrdin() == StareOrdinPlata.RespinsDeBanca) {
-                    ordin.transmiteLaBanca();
+                    ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma prag = resolveApprovalThreshold(ordin.getSuma().getMoneda());
+                    ordin.transmiteLaBanca(prag);
                 }
                 ordin.ataseazaReferintaBancara(intent.getId());
                 ordinRepo.save(ordin);
@@ -363,6 +368,20 @@ public class StripePaymentsV1Ctrl {
                             + "Seteaza STRIPE_API_KEY in .env si reporneste containerul app.");
         }
         return apiKey.trim();
+    }
+
+    private ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma resolveApprovalThreshold(java.util.Currency targetCurrency) {
+        if (targetCurrency == null) {
+            return OrdinPlata.PRAG_APROBARE_DEFAULT;
+        }
+        String code = targetCurrency.getCurrencyCode();
+        if ("EUR".equalsIgnoreCase(code) || exchangeRateService == null) {
+            return ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma.of(
+                    OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), code);
+        }
+        BigDecimal converted = exchangeRateService.convert(
+                OrdinPlata.PRAG_APROBARE_DEFAULT.getValoare(), "EUR", code);
+        return new ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma(converted, targetCurrency);
     }
 
     private String resolveKeyMode(String apiKey) {

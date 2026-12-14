@@ -30,6 +30,6 @@ public record LinieComandaDTO(
         BigDecimal pretUnitar,
 
         @NotBlank(message = "Moneda este obligatorie")
-        @Pattern(regexp = "EUR|RON|USD", message = "Moneda trebuie sa fie una dintre: EUR, RON, USD")
+        @Pattern(regexp = "^[A-Z]{3}$", message = "Moneda trebuie sa fie un cod ISO-4217 valid din 3 litere (ex: RON, EUR, USD, GBP, CHF)")
         String moneda
 ) implements Serializable {}
