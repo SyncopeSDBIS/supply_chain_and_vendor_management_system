@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Repository
@@ -20,6 +21,7 @@ public class OutboxRepoJPA extends AbstractRepositoryJPA<OutboxEventEntity, UUID
     private static final Logger log = LoggerFactory.getLogger(OutboxRepoJPA.class);
 
     private final ObjectMapper objectMapper;
+    private volatile Boolean h2Database;
 
     public OutboxRepoJPA(@Autowired(required = false) ObjectMapper objectMapper) {
         super(OutboxEventEntity.class);
@@ -48,14 +50,14 @@ public class OutboxRepoJPA extends AbstractRepositoryJPA<OutboxEventEntity, UUID
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
+    @SuppressWarnings("unchecked")
     public List<DomainEvent> pollUnpublishedEvents() {
-        List<OutboxEventEntity> list = em.createQuery(
-            "SELECT o FROM OutboxEventEntity o WHERE o.published = false ORDER BY o.occurredOn ASC",
-            OutboxEventEntity.class
-        )
-        .setMaxResults(100)
-        .getResultList();
+        String sql = isH2Database()
+                ? "SELECT * FROM shared_outbox WHERE published = false ORDER BY timestamp ASC LIMIT 100 FOR UPDATE"
+                : "SELECT * FROM shared_outbox WHERE published = false ORDER BY timestamp ASC LIMIT 100 FOR UPDATE SKIP LOCKED";
+        List<OutboxEventEntity> list = em.createNativeQuery(sql, OutboxEventEntity.class)
+                .getResultList();
 
         List<DomainEvent> events = new ArrayList<>();
         for (OutboxEventEntity entity : list) {
@@ -63,7 +65,7 @@ public class OutboxRepoJPA extends AbstractRepositoryJPA<OutboxEventEntity, UUID
             if (entity.getPayload() != null && !entity.getPayload().isBlank()) {
                 try {
                     String eventTypeName = entity.getEventType();
-                    // Securizare deserializare: Whitelist pachet domeniu si incarcare fara initializare statica
+                    // Deserialization security: Domain package whitelist and load without static initialization
                     if (eventTypeName != null && eventTypeName.startsWith("ro.uaic.feaa.sdbis.supplychain.")) {
                         ClassLoader cl = Thread.currentThread().getContextClassLoader();
                         Class<?> clazz = Class.forName(eventTypeName, false, cl != null ? cl : getClass().getClassLoader());
@@ -77,7 +79,7 @@ public class OutboxRepoJPA extends AbstractRepositoryJPA<OutboxEventEntity, UUID
                         log.warn("[Outbox Security Warning] Tipul de eveniment '{}' nu apartine pachetului whitelist.", eventTypeName);
                     }
                 } catch (Exception ex) {
-                    log.warn("[Outbox] Eroare la deserializarea evenimentului {} (tip: {}): {}",
+                    log.warn("[Outbox] Error deserializing event {} (type: {}): {}",
                             entity.getEventId(), entity.getEventType(), ex.getMessage());
                 }
             }
@@ -105,5 +107,58 @@ public class OutboxRepoJPA extends AbstractRepositoryJPA<OutboxEventEntity, UUID
         return em.createQuery("DELETE FROM OutboxEventEntity o WHERE o.published = true AND o.occurredOn < :cutoff")
             .setParameter("cutoff", cutoff)
             .executeUpdate();
+    }
+
+    @Override
+    public List<OutboxEventEntity> findOutboxEvents(Boolean published, int page, int size) {
+        StringBuilder jpql = new StringBuilder("SELECT o FROM OutboxEventEntity o");
+        if (published != null) {
+            jpql.append(" WHERE o.published = :pub");
+        }
+        jpql.append(" ORDER BY o.occurredOn DESC");
+        var query = em.createQuery(jpql.toString(), OutboxEventEntity.class);
+        if (published != null) {
+            query.setParameter("pub", published);
+        }
+        query.setFirstResult(Math.max(0, page) * Math.max(1, size));
+        query.setMaxResults(Math.max(1, size));
+        return query.getResultList();
+    }
+
+    @Override
+    public long countOutboxEvents(Boolean published) {
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(o) FROM OutboxEventEntity o");
+        if (published != null) {
+            jpql.append(" WHERE o.published = :pub");
+        }
+        var query = em.createQuery(jpql.toString(), Long.class);
+        if (published != null) {
+            query.setParameter("pub", published);
+        }
+        Long count = query.getSingleResult();
+        return count != null ? count : 0L;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resetForRetry(UUID eventId) {
+        OutboxEventEntity entity = em.find(OutboxEventEntity.class, eventId);
+        if (entity != null) {
+            entity.setPublished(false);
+            em.merge(entity);
+        }
+    }
+
+    private boolean isH2Database() {
+        Boolean cached = this.h2Database;
+        if (cached != null) {
+            return cached;
+        }
+        boolean detected = Boolean.TRUE.equals(em.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
+            String product = connection.getMetaData().getDatabaseProductName();
+            return product != null && product.toLowerCase(Locale.ROOT).contains("h2");
+        }));
+        this.h2Database = detected;
+        return detected;
     }
 }

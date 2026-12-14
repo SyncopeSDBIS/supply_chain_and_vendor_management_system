@@ -10,12 +10,14 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.FacturaApplicationService;
@@ -47,15 +49,26 @@ public class StripePaymentsV1Ctrl {
     private final FacturaApplicationService facturaService;
     private final IStripeConfigPort stripeConfig;
     private final IJurnalAudit jurnalAudit;
+    private final TransactionTemplate transactionTemplate;
 
     public StripePaymentsV1Ctrl(OrdinPlataRepo ordinRepo,
                                 FacturaApplicationService facturaService,
                                 IStripeConfigPort stripeConfig,
                                 IJurnalAudit jurnalAudit) {
+        this(ordinRepo, facturaService, stripeConfig, jurnalAudit, null);
+    }
+
+    @Autowired
+    public StripePaymentsV1Ctrl(OrdinPlataRepo ordinRepo,
+                                FacturaApplicationService facturaService,
+                                IStripeConfigPort stripeConfig,
+                                IJurnalAudit jurnalAudit,
+                                @Autowired(required = false) PlatformTransactionManager transactionManager) {
         this.ordinRepo = ordinRepo;
         this.facturaService = facturaService;
         this.stripeConfig = stripeConfig;
         this.jurnalAudit = jurnalAudit;
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     public record CreateIntentRequest(@NotNull(message = "ordinPlataId este obligatoriu") UUID ordinPlataId) {}
@@ -117,35 +130,49 @@ public class StripePaymentsV1Ctrl {
 
     @PostMapping("/create-intent")
     @PreAuthorize("hasAnyRole('ADMIN', 'FINANCE')")
-    @Transactional
     @Operation(summary = "Creeaza sau recupereaza un Stripe PaymentIntent pentru un OrdinPlata (suma calculata exclusiv pe server)")
     public ResponseEntity<CreateIntentResponse> createPaymentIntent(@Valid @RequestBody CreateIntentRequest req) {
         String apiKey = requireRealSecretKey();
 
-        OrdinPlata ordin = ordinRepo.findById(req.ordinPlataId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Ordinul de plata nu a fost gasit: " + req.ordinPlataId()));
+        // Phase 1: Short read-only DB lookup (releases HikariCP connection before Stripe HTTP I/O)
+        record OrderSnapshot(UUID idOrdin, UUID facturaId, BigDecimal amount, long amountMinorUnits,
+                             String currencyCode, String existingRef, Long version) {}
 
-        if (ordin.getStareOrdin() == StareOrdinPlata.Executat) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ordinul de plata este deja achitat (Executat).");
-        }
-        if (ordin.getStareOrdin() == StareOrdinPlata.Anulat) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Nu se poate initia plata pentru un ordin anulat.");
-        }
+        OrderSnapshot snapshot = executeInTransaction(true, () -> {
+            OrdinPlata ordin = ordinRepo.findById(req.ordinPlataId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "Ordinul de plata nu a fost gasit: " + req.ordinPlataId()));
 
-        Currency moneda = ordin.getSuma().getMoneda();
-        int fractionDigits = Math.max(0, moneda.getDefaultFractionDigits());
-        long amountMinorUnits = ordin.getSuma().getValoare()
-                .movePointRight(fractionDigits)
-                .setScale(0, RoundingMode.HALF_UP)
-                .longValueExact();
-        if (amountMinorUnits <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Suma ordinului trebuie sa fie pozitiva.");
-        }
-        String currencyCode = moneda.getCurrencyCode().toLowerCase();
+            if (ordin.getStareOrdin() == StareOrdinPlata.Executat) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ordinul de plata este deja achitat (Executat).");
+            }
+            if (ordin.getStareOrdin() == StareOrdinPlata.Anulat) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Nu se poate initia plata pentru un ordin anulat.");
+            }
+
+            Currency moneda = ordin.getSuma().getMoneda();
+            int fractionDigits = Math.max(0, moneda.getDefaultFractionDigits());
+            long minorUnits = ordin.getSuma().getValoare()
+                    .movePointRight(fractionDigits)
+                    .setScale(0, RoundingMode.HALF_UP)
+                    .longValueExact();
+            if (minorUnits <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Suma ordinului trebuie sa fie pozitiva.");
+            }
+            return new OrderSnapshot(
+                    ordin.getIdOrdin(),
+                    ordin.getFacturaId(),
+                    ordin.getSuma().getValoare(),
+                    minorUnits,
+                    moneda.getCurrencyCode().toLowerCase(),
+                    ordin.getReferintaBancara(),
+                    ordin.getVersion()
+            );
+        });
 
         String currentUser = resolveCurrentUsername();
 
+        // Phase 2: External Stripe HTTP calls executed OUTSIDE any DB transaction
         try {
             RequestOptions retrieveOptions = RequestOptions.builder()
                     .setApiKey(apiKey)
@@ -153,11 +180,10 @@ public class StripePaymentsV1Ctrl {
                     .setReadTimeout(10_000)
                     .build();
 
-            // If this order already has a real Stripe PaymentIntent attached, reuse it if still open
-            if (ordin.getReferintaBancara() != null && ordin.getReferintaBancara().startsWith("pi_")
-                    && !ordin.getReferintaBancara().startsWith("pi_sandbox_")) {
+            if (snapshot.existingRef() != null && snapshot.existingRef().startsWith("pi_")
+                    && !snapshot.existingRef().startsWith("pi_sandbox_")) {
                 try {
-                    PaymentIntent existing = PaymentIntent.retrieve(ordin.getReferintaBancara(), retrieveOptions);
+                    PaymentIntent existing = PaymentIntent.retrieve(snapshot.existingRef(), retrieveOptions);
                     if (existing != null && !"succeeded".equals(existing.getStatus())
                             && !"canceled".equals(existing.getStatus())
                             && existing.getClientSecret() != null) {
@@ -165,72 +191,87 @@ public class StripePaymentsV1Ctrl {
                                 existing.getClientSecret(),
                                 existing.getId(),
                                 existing.getAmount(),
-                                ordin.getSuma().getValoare(),
+                                snapshot.amount(),
                                 existing.getCurrency(),
-                                ordin.getIdOrdin(),
-                                ordin.getFacturaId(),
+                                snapshot.idOrdin(),
+                                snapshot.facturaId(),
                                 existing.getStatus()
                         ));
                     }
                 } catch (StripeException ex) {
                     log.warn("[Stripe] Could not retrieve existing PaymentIntent {}: {}",
-                            ordin.getReferintaBancara(), ex.getMessage());
+                            snapshot.existingRef(), ex.getMessage());
                 }
             }
 
-            // Transition order into TransmisLaBanca if eligible (including retry of RespinsDeBanca)
-            if (ordin.getStareOrdin() == StareOrdinPlata.Aprobat
-                    || ordin.getStareOrdin() == StareOrdinPlata.Creat
-                    || ordin.getStareOrdin() == StareOrdinPlata.RespinsDeBanca) {
-                ordin.transmiteLaBanca();
-            }
-
             PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
-                    .setAmount(amountMinorUnits)
-                    .setCurrency(currencyCode)
+                    .setAmount(snapshot.amountMinorUnits())
+                    .setCurrency(snapshot.currencyCode())
                     .setAutomaticPaymentMethods(
                             PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
                                     .setEnabled(true)
                                     .build()
                     )
-                    .putMetadata("idOrdin", ordin.getIdOrdin().toString())
-                    .putMetadata("facturaId", ordin.getFacturaId().toString())
+                    .putMetadata("idOrdin", snapshot.idOrdin().toString())
+                    .putMetadata("facturaId", snapshot.facturaId().toString())
                     .putMetadata("userId", currentUser)
-                    .setDescription("Trident ERP - Ordin Plata " + ordin.getIdOrdin())
+                    .setDescription("Trident ERP - Ordin Plata " + snapshot.idOrdin())
                     .build();
 
             RequestOptions createOptions = RequestOptions.builder()
                     .setApiKey(apiKey)
                     .setConnectTimeout(5_000)
                     .setReadTimeout(10_000)
-                    .setIdempotencyKey("pi-elements-" + ordin.getIdOrdin() + "-" + ordin.getVersion())
+                    .setIdempotencyKey("pi-elements-" + snapshot.idOrdin() + "-" + snapshot.version())
                     .build();
 
             PaymentIntent intent = PaymentIntent.create(params, createOptions);
-            ordin.ataseazaReferintaBancara(intent.getId());
-            ordinRepo.save(ordin);
+
+            // Phase 3: Short write DB transaction to persist PaymentIntent reference & transition state
+            executeInTransaction(false, () -> {
+                OrdinPlata ordin = ordinRepo.findById(snapshot.idOrdin())
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "Ordinul de plata nu a fost gasit: " + snapshot.idOrdin()));
+                if (ordin.getStareOrdin() == StareOrdinPlata.Aprobat
+                        || ordin.getStareOrdin() == StareOrdinPlata.Creat
+                        || ordin.getStareOrdin() == StareOrdinPlata.RespinsDeBanca) {
+                    ordin.transmiteLaBanca();
+                }
+                ordin.ataseazaReferintaBancara(intent.getId());
+                ordinRepo.save(ordin);
+                return null;
+            });
 
             jurnalAudit.inregistreazaAcces("STRIPE_PAYMENT_INTENT_CREATED",
-                    "Ordin: " + ordin.getIdOrdin() + " | PI: " + intent.getId()
-                            + " | Suma: " + ordin.getSuma().getValoare() + " " + currencyCode.toUpperCase());
+                    "Ordin: " + snapshot.idOrdin() + " | PI: " + intent.getId()
+                            + " | Suma: " + snapshot.amount() + " " + snapshot.currencyCode().toUpperCase());
 
             return ResponseEntity.ok(new CreateIntentResponse(
                     intent.getClientSecret(),
                     intent.getId(),
                     intent.getAmount(),
-                    ordin.getSuma().getValoare(),
+                    snapshot.amount(),
                     intent.getCurrency(),
-                    ordin.getIdOrdin(),
-                    ordin.getFacturaId(),
+                    snapshot.idOrdin(),
+                    snapshot.facturaId(),
                     intent.getStatus()
             ));
         } catch (IllegalStateException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
         } catch (StripeException ex) {
-            log.error("[Stripe] Eroare creare PaymentIntent pentru ordinul {}: {}", ordin.getIdOrdin(), ex.getMessage());
+            log.error("[Stripe] Eroare creare PaymentIntent pentru ordinul {}: {}", snapshot.idOrdin(), ex.getMessage());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Stripe API error: " + (ex.getUserMessage() != null ? ex.getUserMessage() : ex.getMessage()), ex);
         }
+    }
+
+    private <T> T executeInTransaction(boolean readOnly, java.util.function.Supplier<T> action) {
+        if (transactionTemplate == null) {
+            return action.get();
+        }
+        TransactionTemplate tpl = new TransactionTemplate(transactionTemplate.getTransactionManager());
+        tpl.setReadOnly(readOnly);
+        return tpl.execute(status -> action.get());
     }
 
     @PostMapping("/{paymentIntentId}/sync")

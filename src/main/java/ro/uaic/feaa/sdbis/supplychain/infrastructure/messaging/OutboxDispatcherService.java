@@ -3,10 +3,12 @@ package ro.uaic.feaa.sdbis.supplychain.infrastructure.messaging;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import ro.uaic.feaa.sdbis.supplychain.shared.DistributedLockService;
 import ro.uaic.feaa.sdbis.supplychain.shared.DomainEvent;
 import ro.uaic.feaa.sdbis.supplychain.shared.OutboxRepo;
@@ -17,8 +19,9 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Dispatcher Transactional Outbox (ADR-002 si Context Map Figura 1).
- * Polleaza periodic evenimentele nepublicate si le transmite catre consumatorii asincroni.
+ * Transactional Outbox Dispatcher (ADR-002).
+ * Uses programmatic TransactionTemplate to avoid Spring AOP self-invocation bypass
+ * when triggered by @Scheduled, and holds row locks safely during dispatch.
  */
 @Service
 @InfrastructureService
@@ -30,18 +33,29 @@ public class OutboxDispatcherService {
     private final ApplicationEventPublisher eventPublisher;
     private final AmqpEventPublisher amqpPublisher;
     private final DistributedLockService distributedLockService;
+    private final TransactionTemplate transactionTemplate;
 
     public OutboxDispatcherService(OutboxRepo outboxRepo,
                                    ApplicationEventPublisher eventPublisher,
                                    AmqpEventPublisher amqpPublisher,
-                                   @Autowired(required = false) DistributedLockService distributedLockService) {
+                                   DistributedLockService distributedLockService) {
+        this(outboxRepo, eventPublisher, amqpPublisher, distributedLockService, null);
+    }
+
+    @Autowired
+    public OutboxDispatcherService(OutboxRepo outboxRepo,
+                                   ApplicationEventPublisher eventPublisher,
+                                   AmqpEventPublisher amqpPublisher,
+                                   @Autowired(required = false) DistributedLockService distributedLockService,
+                                   @Autowired(required = false) PlatformTransactionManager transactionManager) {
         this.outboxRepo = outboxRepo;
         this.eventPublisher = eventPublisher;
         this.amqpPublisher = amqpPublisher;
         this.distributedLockService = distributedLockService;
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
-    @org.springframework.beans.factory.annotation.Value("${supplychain.outbox.dispatcher.enabled:false}")
+    @Value("${supplychain.outbox.dispatcher.enabled:false}")
     private boolean dispatcherEnabled = false;
 
     @Scheduled(fixedDelay = 2000)
@@ -57,24 +71,32 @@ public class OutboxDispatcherService {
             return 0;
         }
         try {
-            List<DomainEvent> events = outboxRepo.pollUnpublishedEvents();
-            int count = 0;
-            for (DomainEvent e : events) {
-                try {
-                    amqpPublisher.publishDomainEvent(e);
-                    outboxRepo.markAsPublished(e.eventId());
-                    count++;
-                    log.info("[Outbox Dispatcher] Published event {} of type {}", e.eventId(), e.getClass().getSimpleName());
-                } catch (Exception ex) {
-                    log.warn("[Outbox Dispatcher Transient Error] Failed to publish event {} ({}) - will retry next cycle (Inbox deduplication ensures idempotency): {}",
-                            e.eventId(), e.getClass().getSimpleName(), ex.getMessage());
-                }
+            if (transactionTemplate != null) {
+                Integer published = transactionTemplate.execute(status -> pollAndPublishBatch());
+                return published != null ? published : 0;
             }
-            return count;
+            return pollAndPublishBatch();
         } finally {
             if (distributedLockService != null) {
                 distributedLockService.releaseLock("outboxDispatcher");
             }
         }
+    }
+
+    private int pollAndPublishBatch() {
+        List<DomainEvent> events = outboxRepo.pollUnpublishedEvents();
+        int count = 0;
+        for (DomainEvent e : events) {
+            try {
+                amqpPublisher.publishDomainEvent(e);
+                outboxRepo.markAsPublished(e.eventId());
+                count++;
+                log.info("[Outbox Dispatcher] Published event {} of type {}", e.eventId(), e.getClass().getSimpleName());
+            } catch (Exception ex) {
+                log.warn("[Outbox Dispatcher Transient Error] Failed to publish event {} ({}) - will retry next cycle (Inbox deduplication ensures idempotency): {}",
+                        e.eventId(), e.getClass().getSimpleName(), ex.getMessage());
+            }
+        }
+        return count;
     }
 }

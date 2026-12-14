@@ -15,6 +15,10 @@ import ro.uaic.feaa.sdbis.supplychain.shared.OutboxRepo;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import ro.uaic.feaa.sdbis.supplychain.securitate.RevokedTokenRepository;
+import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
 
 /**
  * Cele 4 Schedulere de Business conforme cu Tabelul 1.1 si Sectiunea 8 din Master Blueprint:
@@ -22,9 +26,9 @@ import java.time.temporal.ChronoUnit;
  * 2. CalculCalificativLunar (Ultima zi a lunii)
  * 3. ExpirareCertificariInspectori (Zilnic la 08:00)
  * 4. VerificareScadenteFacturi (Zilnic la 08:30)
- * Plus scheduler de mentenanta si retention pentru Transactional Outbox / Inbox.
+ * Plus maintenance and retention scheduler for Transactional Outbox / Inbox.
  *
- * Securizat cu Distributed Locking la nivel de baza de date pentru scalare in cluster.
+ * Secured with database-level Distributed Locking for cluster scaling.
  */
 @Component
 public class BusinessSchedulers {
@@ -37,7 +41,8 @@ public class BusinessSchedulers {
     private final OutboxRepo outboxRepo;
     private final InboxRepo inboxRepo;
     private final DistributedLockService distributedLockService;
-    private final ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit jurnalAudit;
+    private final IJurnalAudit jurnalAudit;
+    private final ObjectProvider<RevokedTokenRepository> revokedTokenRepositoryProvider;
 
     public BusinessSchedulers(IComenziModuleApi comenziApi,
                               ICalitateModuleApi calitateApi,
@@ -45,18 +50,28 @@ public class BusinessSchedulers {
                               OutboxRepo outboxRepo,
                               InboxRepo inboxRepo,
                               DistributedLockService distributedLockService) {
-        this(comenziApi, calitateApi, facturiApi, outboxRepo, inboxRepo, distributedLockService, null);
+        this(comenziApi, calitateApi, facturiApi, outboxRepo, inboxRepo, distributedLockService, null, null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public BusinessSchedulers(IComenziModuleApi comenziApi,
                               ICalitateModuleApi calitateApi,
                               IFacturiModuleApi facturiApi,
                               OutboxRepo outboxRepo,
                               InboxRepo inboxRepo,
                               DistributedLockService distributedLockService,
-                              @org.springframework.beans.factory.annotation.Autowired(required = false)
-                              ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit jurnalAudit) {
+                              IJurnalAudit jurnalAudit) {
+        this(comenziApi, calitateApi, facturiApi, outboxRepo, inboxRepo, distributedLockService, jurnalAudit, null);
+    }
+
+    @Autowired
+    public BusinessSchedulers(IComenziModuleApi comenziApi,
+                              ICalitateModuleApi calitateApi,
+                              IFacturiModuleApi facturiApi,
+                              OutboxRepo outboxRepo,
+                              InboxRepo inboxRepo,
+                              DistributedLockService distributedLockService,
+                              @Autowired(required = false) IJurnalAudit jurnalAudit,
+                              @Autowired(required = false) ObjectProvider<RevokedTokenRepository> revokedTokenRepositoryProvider) {
         this.comenziApi = comenziApi;
         this.calitateApi = calitateApi;
         this.facturiApi = facturiApi;
@@ -64,6 +79,7 @@ public class BusinessSchedulers {
         this.inboxRepo = inboxRepo;
         this.distributedLockService = distributedLockService;
         this.jurnalAudit = jurnalAudit;
+        this.revokedTokenRepositoryProvider = revokedTokenRepositoryProvider;
     }
 
     @Scheduled(cron = "0 0 * * * *")
@@ -122,26 +138,34 @@ public class BusinessSchedulers {
     @Transactional
     public void purjareEvenimenteProcesateOutboxSiInbox() {
         if (!distributedLockService.tryLock("purjareEvenimenteProcesateOutboxSiInbox", Duration.ofHours(1))) {
-            log.info("[Scheduler] Job 'purjareEvenimenteProcesateOutboxSiInbox' deja rulat pe alt nod.");
+            log.info("[Scheduler] Job 'purjareEvenimenteProcesateOutboxSiInbox' already executed by another node.");
             return;
         }
         try {
-            Instant cutoff = Instant.now().minus(30, ChronoUnit.DAYS);
+            Instant now = Instant.now();
+            Instant cutoff = now.minus(30, ChronoUnit.DAYS);
             int outboxPurged = outboxRepo.purgePublishedEventsOlderThan(cutoff);
             int inboxPurged = inboxRepo.purgeProcessedEventsOlderThan(cutoff);
-            log.info("[Retention Purge] Outbox purge: {} evenimente, Inbox purge: {} evenimente mai vechi de 30 de zile.",
-                outboxPurged, inboxPurged);
+            int revokedTokensPurged = 0;
+            RevokedTokenRepository revokedTokenRepo = revokedTokenRepositoryProvider != null
+                    ? revokedTokenRepositoryProvider.getIfAvailable()
+                    : null;
+            if (revokedTokenRepo != null) {
+                revokedTokensPurged = revokedTokenRepo.deleteExpired(now);
+            }
+            log.info("[Retention Purge] Outbox: {}, Inbox: {} (>30d), Expired revoked JWTs: {}.",
+                outboxPurged, inboxPurged, revokedTokensPurged);
         } finally {
             distributedLockService.releaseLock("purjareEvenimenteProcesateOutboxSiInbox");
         }
     }
 
     /**
-     * Job zilnic la 03:00 pentru arhivarea inregistrarilor de audit mai vechi de 90 de zile in cold-storage (OPS-01).
-     * Previne degradarea performantei pe tabela activa shared_audit_log prin mutare in shared_audit_log_archive.
+     * Daily job at 03:00 to archive audit logs older than 90 days into cold storage (OPS-01).
+     * Intentionally non-transactional at the outer loop so each 500-row batch commits independently
+     * via JurnalAuditService.arhiveazaLoguriVechi without holding a long-running table lock.
      */
     @Scheduled(cron = "0 0 3 * * ?")
-    @Transactional
     public void archiveOldAuditLogs() {
         if (!distributedLockService.tryLock("archiveOldAuditLogs", Duration.ofHours(1))) {
             log.info("[Scheduler] Job 'archiveOldAuditLogs' deja rulat pe alt nod.");
@@ -158,7 +182,7 @@ public class BusinessSchedulers {
                 batch = jurnalAudit.arhiveazaLoguriVechi(cutoff, 500);
                 totalArchived += batch;
             } while (batch == 500);
-            log.info("[Retention Audit Archival] Arhivat cu succes {} inregistrari de audit vechi (>90 zile) in cold storage.", totalArchived);
+            log.info("[Retention Audit Archival] Successfully archived {} aged audit records (>90 days) into cold storage.", totalArchived);
         } finally {
             distributedLockService.releaseLock("archiveOldAuditLogs");
         }
