@@ -71,7 +71,9 @@ public class JwtTokenService {
             @Autowired(required = false) ObjectProvider<RevokedTokenRepository> revokedTokenRepositoryProvider) {
         boolean isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
         boolean isWeakOrMissing = secret == null || secret.trim().length() < 32
-                || secret.trim().startsWith("mock_") || secret.trim().contains("production-quality-2026");
+                || secret.trim().startsWith("mock_")
+                || secret.trim().contains("production-quality-2026")
+                || secret.trim().contains("do-not-use-in-prod");
 
         if (isWeakOrMissing) {
             if (isProd) {

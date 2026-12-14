@@ -1,20 +1,27 @@
 package ro.uaic.feaa.sdbis.supplychain.securitate;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import ro.uaic.feaa.sdbis.supplychain.securitate.v1.AutentificareV1Ctrl;
+import ro.uaic.feaa.sdbis.supplychain.shared.DocumentStorageService;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,7 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "security.mock-headers.enabled=false",
         "security.allow-anonymous-fallback=false",
-        "security.public-registration.enabled=false"
+        "security.public-registration.enabled=false",
+        "security.rate-limit.auth-per-minute=100"
 })
 @DisplayName("DevSecOps - Security & REST API Hardening Verification Tests")
 class BackendSecurityAndRestHardeningTest {
@@ -36,6 +44,15 @@ class BackendSecurityAndRestHardeningTest {
 
     @Autowired
     private JwtTokenService jwtTokenService;
+
+    @Autowired
+    private UserAccountRepository userAccountRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private DocumentStorageService documentStorageService;
 
     @Test
     @DisplayName("SEC-HARDEN-01: Public self-registration is blocked by default (401 Unauthorized)")
@@ -99,14 +116,96 @@ class BackendSecurityAndRestHardeningTest {
         String validToken = jwtTokenService.generateToken("admin", "ROLE_ADMIN", UUID.randomUUID().toString());
         assertTrue(jwtTokenService.parseAndValidate(validToken).isPresent());
 
-        // Revoking token immediately invalidates it
         jwtTokenService.revokeToken("Bearer " + validToken);
         assertTrue(jwtTokenService.parseAndValidate(validToken).isEmpty());
 
-        // Token with alg=none header is rejected
         String fakeHeader = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString("{\"alg\":\"none\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
         String[] parts = validToken.split("\\.");
         assertTrue(jwtTokenService.parseAndValidate(fakeHeader + "." + parts[1] + "." + parts[2]).isEmpty());
+    }
+
+    @Test
+    @DisplayName("SEC-HARDEN-06: Progressive account lockout returns 423 Locked after 5 consecutive failed passwords")
+    void testAccountLockoutAfterFiveFailures() throws Exception {
+        String username = "lockout_" + UUID.randomUUID().toString().substring(0, 8);
+        userAccountRepository.save(new UserAccountEntity(
+                UUID.randomUUID(),
+                username,
+                passwordEncoder.encode("CorrectPass123!"),
+                username + "@supplychain.ro",
+                "Lockout Test User",
+                RoleConstants.ROLE_PROCUREMENT
+        ));
+
+        String wrongPayload = "{\"username\":\"" + username + "\",\"password\":\"WrongPass!\"}";
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(wrongPayload))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        UserAccountEntity persisted = userAccountRepository.findByUsername(username).orElseThrow();
+        assertEquals(5, persisted.getFailedLoginAttempts(), "failedLoginAttempts should be 5");
+        assertNotNull(persisted.getLockedUntil(), "lockedUntil should be persisted after 5 failures");
+        assertTrue(persisted.isLocked(java.time.Instant.now()),
+                () -> "Expected lockedUntil (" + persisted.getLockedUntil() + ") to be after now (" + java.time.Instant.now() + ")");
+
+        // Even with the right password, the 6th attempt must be blocked with 423 Locked
+        String rightPayload = "{\"username\":\"" + username + "\",\"password\":\"CorrectPass123!\"}";
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rightPayload))
+                .andExpect(status().isLocked());
+    }
+
+    @Test
+    @DisplayName("SEC-HARDEN-07: /api/v1/auth/login sets HttpOnly SameSite=Strict refresh cookie usable by /refresh")
+    void testHttpOnlyRefreshCookieFlow() throws Exception {
+        String username = "cookie_" + UUID.randomUUID().toString().substring(0, 8);
+        userAccountRepository.save(new UserAccountEntity(
+                UUID.randomUUID(),
+                username,
+                passwordEncoder.encode("CookiePass123!"),
+                username + "@supplychain.ro",
+                "Cookie Flow User",
+                RoleConstants.ROLE_FINANCE
+        ));
+
+        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"CookiePass123!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String setCookie = loginResult.getResponse().getHeader(HttpHeaders.SET_COOKIE);
+        assertNotNull(setCookie);
+        assertTrue(setCookie.contains(AutentificareV1Ctrl.REFRESH_COOKIE_NAME + "="));
+        assertTrue(setCookie.contains("HttpOnly"));
+        assertTrue(setCookie.contains("SameSite=Strict"));
+
+        Cookie refreshCookie = loginResult.getResponse().getCookie(AutentificareV1Ctrl.REFRESH_COOKIE_NAME);
+        assertNotNull(refreshCookie);
+
+        // Refresh using ONLY the HttpOnly cookie (empty JSON body)
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(refreshCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("SEC-HARDEN-08: DMS XML XXE check scans full file beyond 4 KB padding")
+    void testXmlXxeRejectedBeyond4KbPadding() {
+        String padding = "<!-- " + "A".repeat(5000) + " -->\n";
+        String xxeXml = "<?xml version=\"1.0\"?>\n" + padding + "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><root>&xxe;</root>";
+        byte[] bytes = xxeXml.getBytes(StandardCharsets.UTF_8);
+
+        assertThrows(IllegalArgumentException.class, () ->
+                documentStorageService.salveazaDocumentValidat(
+                        "FACTURA", UUID.randomUUID(), "invoice.xml", "application/xml", bytes));
     }
 }

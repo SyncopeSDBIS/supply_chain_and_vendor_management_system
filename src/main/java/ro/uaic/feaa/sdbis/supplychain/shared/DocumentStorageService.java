@@ -111,17 +111,17 @@ public class DocumentStorageService {
     }
 
     private boolean validateXmlMagicAndSafety(byte[] bytes) {
-        String preview = new String(bytes, 0, Math.min(bytes.length, 4096), StandardCharsets.UTF_8);
-        if (preview.startsWith("\uFEFF")) {
-            preview = preview.substring(1);
+        String fullContent = new String(bytes, StandardCharsets.UTF_8);
+        if (fullContent.startsWith("\uFEFF")) {
+            fullContent = fullContent.substring(1);
         }
-        String trimmed = preview.stripLeading();
+        String trimmed = fullContent.stripLeading();
         if (!trimmed.startsWith("<")) {
             return false;
         }
         String upper = trimmed.toUpperCase(Locale.ROOT);
         if (upper.contains("<!DOCTYPE") || upper.contains("<!ENTITY")) {
-            throw new IllegalArgumentException("Documentele XML cu declaratii DOCTYPE/ENTITY (XXE) sunt strict interzise.");
+            throw new IllegalArgumentException("XML documents containing DOCTYPE/ENTITY declarations (XXE) are strictly prohibited.");
         }
         return true;
     }

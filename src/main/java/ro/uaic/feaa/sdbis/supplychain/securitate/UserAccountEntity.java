@@ -37,6 +37,12 @@ public class UserAccountEntity implements Serializable {
     @Column(name = "activ", nullable = false)
     private boolean activ = true;
 
+    @Column(name = "failed_login_attempts", nullable = false)
+    private int failedLoginAttempts = 0;
+
+    @Column(name = "locked_until_epoch")
+    private Long lockedUntilEpoch;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
@@ -103,6 +109,37 @@ public class UserAccountEntity implements Serializable {
 
     public Long getVersion() {
         return version;
+    }
+
+    public int getFailedLoginAttempts() {
+        return failedLoginAttempts;
+    }
+
+    public Instant getLockedUntil() {
+        return lockedUntilEpoch != null ? Instant.ofEpochSecond(lockedUntilEpoch) : null;
+    }
+
+    public boolean isLocked(Instant now) {
+        return lockedUntilEpoch != null && lockedUntilEpoch > now.getEpochSecond();
+    }
+
+    public boolean recordFailedLogin(int maxAttempts, long lockoutDurationSeconds, Instant now) {
+        long nowEpoch = now.getEpochSecond();
+        if (lockedUntilEpoch != null && lockedUntilEpoch <= nowEpoch) {
+            this.failedLoginAttempts = 0;
+            this.lockedUntilEpoch = null;
+        }
+        this.failedLoginAttempts++;
+        if (this.failedLoginAttempts >= maxAttempts) {
+            this.lockedUntilEpoch = nowEpoch + lockoutDurationSeconds;
+            return true;
+        }
+        return false;
+    }
+
+    public void resetFailedLoginAttempts() {
+        this.failedLoginAttempts = 0;
+        this.lockedUntilEpoch = null;
     }
 }
 

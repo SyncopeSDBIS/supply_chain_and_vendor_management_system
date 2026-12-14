@@ -89,7 +89,11 @@ public class DocumenteV1Ctrl {
                             .filename(doc.getNumeFisier(), StandardCharsets.UTF_8)
                             .build();
                     return ResponseEntity.ok()
-                            .headers(headers -> headers.setContentDisposition(contentDisposition))
+                            .headers(headers -> {
+                                headers.setContentDisposition(contentDisposition);
+                                headers.set("Content-Security-Policy", "sandbox");
+                                headers.set("X-Content-Type-Options", "nosniff");
+                            })
                             .contentType(MediaType.parseMediaType(doc.getTipContinut()))
                             .body(doc.getContinut());
                 })

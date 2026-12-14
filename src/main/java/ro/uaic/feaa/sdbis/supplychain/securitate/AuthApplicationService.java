@@ -2,6 +2,7 @@ package ro.uaic.feaa.sdbis.supplychain.securitate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -12,8 +13,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import ro.uaic.feaa.sdbis.supplychain.securitate.dto.RefreshTokenRequest;
+import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
 
 import java.security.Principal;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,16 +32,32 @@ public class AuthApplicationService {
     private final UserAccountRepository userRepo;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
+    private final IJurnalAudit jurnalAudit;
 
     @Value("${security.public-registration.enabled:false}")
     private boolean publicRegistrationEnabled = false;
 
+    @Value("${security.lockout.max-attempts:5}")
+    private int maxFailedLoginAttempts = 5;
+
+    @Value("${security.lockout.duration-seconds:900}")
+    private long lockoutDurationSeconds = 900;
+
     public AuthApplicationService(UserAccountRepository userRepo,
                                   PasswordEncoder passwordEncoder,
                                   JwtTokenService jwtTokenService) {
+        this(userRepo, passwordEncoder, jwtTokenService, null);
+    }
+
+    @Autowired
+    public AuthApplicationService(UserAccountRepository userRepo,
+                                  PasswordEncoder passwordEncoder,
+                                  JwtTokenService jwtTokenService,
+                                  @Autowired(required = false) IJurnalAudit jurnalAudit) {
         this.userRepo = userRepo;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
+        this.jurnalAudit = jurnalAudit;
     }
 
     public AuthResponse login(AuthLoginRequest request) {
@@ -52,8 +71,30 @@ public class AuthApplicationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User account is disabled.");
         }
 
+        Instant now = Instant.now();
+        if (user.isLocked(now)) {
+            log.warn("[SECURITY AUDIT] Blocked login attempt for locked account '{}'", user.getUsername());
+            throw new ResponseStatusException(HttpStatus.LOCKED,
+                    "Account temporarily locked due to repeated failed login attempts. Please try again later.");
+        }
+
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            boolean lockedNow = user.recordFailedLogin(maxFailedLoginAttempts, lockoutDurationSeconds, now);
+            userRepo.save(user);
+            if (lockedNow) {
+                log.warn("[SECURITY AUDIT] AUTH_ACCOUNT_LOCKED: User '{}' locked for {}s after {} failed attempts",
+                        user.getUsername(), lockoutDurationSeconds, user.getFailedLoginAttempts());
+                if (jurnalAudit != null) {
+                    jurnalAudit.inregistreazaAcces("AUTH_ACCOUNT_LOCKED",
+                            "User '" + user.getUsername() + "' locked after " + user.getFailedLoginAttempts() + " failed login attempts");
+                }
+            }
             throw new BadCredentialsException("Invalid credentials.");
+        }
+
+        if (user.getFailedLoginAttempts() > 0 || user.getLockedUntil() != null) {
+            user.resetFailedLoginAttempts();
+            userRepo.save(user);
         }
 
         String token = jwtTokenService.generateToken(user.getUsername(), user.getRol(), user.getId().toString());
@@ -210,8 +251,15 @@ public class AuthApplicationService {
     }
 
     public AuthResponse refresh(RefreshTokenRequest request) {
-        String rawRefreshToken = request.refreshToken().trim();
-        Optional<UserAuthenticationClaims> claimsOpt = jwtTokenService.parseAndValidateRefreshToken(rawRefreshToken);
+        return refresh(request != null ? request.refreshToken() : null);
+    }
+
+    public AuthResponse refresh(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw new BadCredentialsException("Refresh token is missing.");
+        }
+        String trimmed = rawRefreshToken.trim();
+        Optional<UserAuthenticationClaims> claimsOpt = jwtTokenService.parseAndValidateRefreshToken(trimmed);
         if (claimsOpt.isEmpty()) {
             throw new BadCredentialsException("Refresh token is invalid, revoked, or expired.");
         }
@@ -219,7 +267,7 @@ public class AuthApplicationService {
         UserAuthenticationClaims claims = claimsOpt.get();
         UserAccountEntity user = resolveActiveUser(claims.username());
 
-        jwtTokenService.revokeToken(rawRefreshToken);
+        jwtTokenService.revokeToken(trimmed);
         String newAccessToken = jwtTokenService.generateToken(user.getUsername(), user.getRol(), user.getId().toString());
         String newRefreshToken = jwtTokenService.generateRefreshToken(user.getUsername(), user.getRol(), user.getId().toString());
 
@@ -237,9 +285,13 @@ public class AuthApplicationService {
     }
 
     public void logout(String authHeader, RefreshTokenRequest refreshRequest) {
+        logout(authHeader, refreshRequest != null ? refreshRequest.refreshToken() : null);
+    }
+
+    public void logout(String authHeader, String refreshToken) {
         jwtTokenService.revokeToken(authHeader);
-        if (refreshRequest != null && refreshRequest.refreshToken() != null) {
-            jwtTokenService.revokeToken(refreshRequest.refreshToken());
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            jwtTokenService.revokeToken(refreshToken);
         }
         SecurityContextHolder.clearContext();
     }
