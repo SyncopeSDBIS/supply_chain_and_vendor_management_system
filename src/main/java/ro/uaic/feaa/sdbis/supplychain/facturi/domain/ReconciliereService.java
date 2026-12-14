@@ -8,15 +8,15 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Domain Service pentru reconcilierea in 3 cai (Three-Way Match: Factura vs. Comanda vs. NIR).
- * Pure Domain: fara Spring.
+ * Domain Service for Three-Way Matching (Invoice vs. Order vs. NIR).
+ * Pure Domain: no Spring framework dependencies.
  * Suporta reconciliere consolidata Multi-NIR (livrari partiale multiple) si NIR individual (DDD-R01).
  */
 @DomainService
 public class ReconciliereService {
 
     /**
-     * Reconciliere retrocompatibila pentru un singur NIR.
+     * Backward-compatible reconciliation for a single NIR.
      * Deleaga catre reconcilierea consolidata multi-NIR.
      */
     public RezultatReconciliere reconciliaza(FacturaFurnizor f, NIR nir, ComandaSummaryVO comanda, Toleranta t) {
@@ -26,7 +26,7 @@ public class ReconciliereService {
 
     /**
      * Reconciliere consolidata Multi-NIR (Three-Way Match pe livrari partiale multiple).
-     * Agrega cantitatile receptionate conforme din toate NIR-urile pe fiecare linie / SKU facturat.
+     * Aggregates compliant received quantities from all NIRs across each billed line / SKU.
      */
     public RezultatReconciliere reconciliaza(FacturaFurnizor f, List<NIR> niruri, ComandaSummaryVO comanda, Toleranta t) {
         Objects.requireNonNull(f, "Factura cannot be null");
@@ -40,7 +40,7 @@ public class ReconciliereService {
         List<String> diferente = new ArrayList<>();
 
         for (LinieFactura lf : f.getLinii()) {
-            // 1. Verificare cantitate facturata vs. cantitate agregata din toate NIR-urile conforme
+            // 1. Verify billed quantity vs. aggregate quantity from all compliant NIRs
             BigDecimal cantNIRAgregata = BigDecimal.ZERO;
             for (NIR nir : niruri) {
                 if (nir != null && nir.getStareNIR() != StareNIR.Stornat) {

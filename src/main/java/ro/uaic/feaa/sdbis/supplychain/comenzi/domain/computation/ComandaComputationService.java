@@ -9,8 +9,8 @@ import java.math.RoundingMode;
 import java.util.Objects;
 
 /**
- * Implementare a Serviciului de Calcul al Domeniului Comenzi (Sprint 2 - ADR-003).
- * Respecta izolarea pura de domeniu (ADR-011).
+ * Implementation of Order Domain Computation Service (Sprint 2 - ADR-003).
+ * Complies with pure domain isolation (ADR-011).
  */
 @DomainComputationService
 public class ComandaComputationService implements IComandaComputationService {

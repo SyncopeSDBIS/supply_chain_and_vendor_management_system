@@ -5,17 +5,18 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Request DTO for payment order creation.
+ * Request DTO for payment order creation (BigDecimal monetary precision).
  */
 public class CreeazaOrdinPlataRequest implements Serializable {
     private static final long serialVersionUID = 1L;
 
-
+    @NotNull(message = "Suma ordinului de plata este obligatorie")
     @Positive(message = "Suma ordinului de plata trebuie sa fie strict pozitiva")
-    private double suma;
+    private BigDecimal suma;
 
     @NotBlank(message = "Moneda este obligatorie")
     @Pattern(regexp = "EUR|RON|USD", message = "Moneda trebuie sa fie una dintre: EUR, RON, USD")
@@ -26,14 +27,14 @@ public class CreeazaOrdinPlataRequest implements Serializable {
 
     public CreeazaOrdinPlataRequest() {}
 
-    public CreeazaOrdinPlataRequest(double suma, String moneda, UUID creatDe) {
+    public CreeazaOrdinPlataRequest(BigDecimal suma, String moneda, UUID creatDe) {
         this.suma = suma;
         this.moneda = moneda != null ? moneda : "EUR";
         this.creatDe = creatDe;
     }
 
-    public double getSuma() { return suma; }
-    public void setSuma(double suma) { this.suma = suma; }
+    public BigDecimal getSuma() { return suma; }
+    public void setSuma(BigDecimal suma) { this.suma = suma; }
 
     public String getMoneda() { return moneda; }
     public void setMoneda(String moneda) { this.moneda = moneda; }
@@ -41,4 +42,3 @@ public class CreeazaOrdinPlataRequest implements Serializable {
     public UUID getCreatDe() { return creatDe; }
     public void setCreatDe(UUID creatDe) { this.creatDe = creatDe; }
 }
-

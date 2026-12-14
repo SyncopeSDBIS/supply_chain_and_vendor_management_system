@@ -38,8 +38,8 @@ public class NIRDTO implements Serializable {
     private UUID eventSursaId;
 
     @XmlElement
-    @JsonProperty("dataReceptie")
-    private LocalDate dataReceptie;
+    @JsonProperty("dataReception")
+    private LocalDate dataReception;
 
     @XmlElement
     @JsonProperty("stareNIR")
@@ -65,8 +65,8 @@ public class NIRDTO implements Serializable {
     public UUID getEventSursaId() { return eventSursaId; }
     public void setEventSursaId(UUID eventSursaId) { this.eventSursaId = eventSursaId; }
 
-    public LocalDate getDataReceptie() { return dataReceptie; }
-    public void setDataReceptie(LocalDate dataReceptie) { this.dataReceptie = dataReceptie; }
+    public LocalDate getDataReception() { return dataReception; }
+    public void setDataReception(LocalDate dataReception) { this.dataReception = dataReception; }
 
     public String getStareNIR() { return stareNIR; }
     public void setStareNIR(String stareNIR) { this.stareNIR = stareNIR; }

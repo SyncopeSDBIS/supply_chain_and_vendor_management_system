@@ -15,7 +15,11 @@ public interface FacturaRepo {
 
     Optional<FacturaFurnizor> findById(UUID id);
 
+    Optional<FacturaFurnizor> findByIdForUpdate(UUID id);
+
     FacturaFurnizor save(FacturaFurnizor f);
+
+    void delete(FacturaFurnizor f);
 
     List<FacturaFurnizor> findAll();
 
@@ -28,4 +32,5 @@ public interface FacturaRepo {
     List<FacturaFurnizor> findFacturiCuScadentaLa(List<StareFactura> stari, LocalDate dataScadenta);
 
     List<FacturaFurnizor> findFacturi(IdFurnizor furnizorId, IdComanda comandaId, StareFactura stare, int page, int size);
+    long countFacturi(IdFurnizor furnizorId, IdComanda comandaId, StareFactura stare);
 }

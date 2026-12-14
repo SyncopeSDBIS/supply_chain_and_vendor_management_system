@@ -1,9 +1,14 @@
 package ro.uaic.feaa.sdbis.supplychain.integration;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.FacturaApplicationService;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.command.*;
@@ -41,6 +46,20 @@ public class PaymentWorkflowIntegrationTest {
     @Autowired
     private NIRRepo nirRepo;
 
+    @BeforeEach
+    void setUpFinanceOfficerContext() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        UUID.randomUUID().toString(), null,
+                        Collections.singletonList(new SimpleGrantedAuthority("ROLE_FINANCE")))
+        );
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
     private FacturaFurnizor creeazaFacturaAprobata(double valoare, Currency moneda, IdFurnizor furnizorId) {
         UUID id = UUID.randomUUID();
         LinieFactura linie = new LinieFactura(
@@ -62,7 +81,7 @@ public class PaymentWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("I6 & I6a: Auto-aprobare ordin <= 10.000 EUR si transmitere la banca")
+    @DisplayName("I6 & I6a: Auto-approval for order <= 10,000 EUR and transmission to bank")
     void testTransmitereOrdinSub10kCuAutoAprobare() {
         IdFurnizor furnizorId = IdFurnizor.of(UUID.randomUUID());
         FacturaFurnizor factura = creeazaFacturaAprobata(5000.0, Currency.getInstance("EUR"), furnizorId);
@@ -77,7 +96,7 @@ public class PaymentWorkflowIntegrationTest {
         OrdinPlata ordinCreat = ordinRepo.findById(ordinId).orElseThrow();
         assertEquals(StareOrdinPlata.Creat, ordinCreat.getStareOrdin());
 
-        // Transmitere la banca -> auto-aprobare de catre Ofiter Financiar si trecere in TransmisLaBanca
+        // Transmit to bank -> auto-approval by Finance Officer and transition to TransmisLaBanca
         facturaAppService.transmiteOrdin(new TransmiteOrdinCommand(ordinId, "RO98BTRL0000000000000001"));
 
         OrdinPlata ordinTransmis = ordinRepo.findById(ordinId).orElseThrow();
@@ -87,7 +106,7 @@ public class PaymentWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("I6a & BR-IP-08: Blocare transmitere ordin daca furnizorul este in lista neagra")
+    @DisplayName("I6a & BR-IP-08: Block payment transmission if supplier is blacklisted")
     void testTransmitereOrdinFurnizorBlocat() {
         IdFurnizor furnizorId = IdFurnizor.of(UUID.randomUUID());
         FacturaFurnizor factura = creeazaFacturaAprobata(2000.0, Currency.getInstance("EUR"), furnizorId);
@@ -98,10 +117,10 @@ public class PaymentWorkflowIntegrationTest {
                 UUID.randomUUID()
         ));
 
-        // Blocare furnizor
+        // Block supplier
         furnizoriBlocatiRepo.adauga(furnizorId);
 
-        // Tentativa de transmitere trebuie sa esueze si sa anuleze ordinul
+        // Attempted transmission must fail and cancel payment order
         assertThrows(IllegalStateException.class, () ->
                 facturaAppService.transmiteOrdin(new TransmiteOrdinCommand(ordinId, "RO98BTRL0000000000000001"))
         );
@@ -111,12 +130,12 @@ public class PaymentWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("I7 & I7b: Webhook executie plata cu succes -> Ordin Executat, Factura Platita / PartialPlatita, Outbox event")
+    @DisplayName("I7 & I7b: Successful payment execution webhook -> Executed Order, Paid / PartialPaid Invoice, Outbox event")
     void testWebhookExecutiePlataSucces() {
         IdFurnizor furnizorId = IdFurnizor.of(UUID.randomUUID());
         FacturaFurnizor factura = creeazaFacturaAprobata(3000.0, Currency.getInstance("EUR"), furnizorId);
 
-        // Suma totala cu TVA 19% este 3570 EUR
+        // Total amount with 19% VAT is 3570 EUR
         Suma restTotal = factura.calculeazaRestDePlata();
 
         UUID ordinId = facturaAppService.creeazaOrdinPlata(new CreeazaOrdinPlataCommand(
@@ -139,7 +158,7 @@ public class PaymentWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("I7b: Webhook plata partiala -> Factura PartialPlatita")
+    @DisplayName("I7b: Partial payment webhook -> PartialPaid Invoice")
     void testWebhookPlataPartiala() {
         IdFurnizor furnizorId = IdFurnizor.of(UUID.randomUUID());
         FacturaFurnizor factura = creeazaFacturaAprobata(3000.0, Currency.getInstance("EUR"), furnizorId);
@@ -160,7 +179,7 @@ public class PaymentWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("I7a: Webhook respingere banca -> Ordin RespinsDeBanca, sold factura nemodificat")
+    @DisplayName("I7a: Bank rejection webhook -> RespinsDeBanca Order, invoice balance unchanged")
     void testWebhookRespingereBanca() {
         IdFurnizor furnizorId = IdFurnizor.of(UUID.randomUUID());
         FacturaFurnizor factura = creeazaFacturaAprobata(4500.0, Currency.getInstance("EUR"), furnizorId);

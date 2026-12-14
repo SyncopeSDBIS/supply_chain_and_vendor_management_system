@@ -86,6 +86,22 @@ public class InboxRepoJPA extends AbstractRepositoryJPA<InboxEventEntity, String
 
     @Override
     @Transactional(propagation = Propagation.REQUIRED)
+    public boolean incearcaInregistrareInTranzactie(String consumer, UUID eventId) {
+        if (eventId == null) {
+            return false;
+        }
+        String consumerKey = consumer != null ? consumer : "default";
+        String key = consumerKey + ":" + eventId;
+        if (em.find(InboxEventEntity.class, key) != null) {
+            return false;
+        }
+        em.persist(new InboxEventEntity(consumerKey, eventId, Instant.now()));
+        em.flush();
+        return true;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED)
     public int purgeProcessedEventsOlderThan(Instant cutoff) {
         return em.createQuery("DELETE FROM InboxEventEntity i WHERE i.processedAt < :cutoff")
             .setParameter("cutoff", cutoff)

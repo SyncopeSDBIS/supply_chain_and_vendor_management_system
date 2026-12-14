@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 
 /**
- * Request payload structurat pentru adaugarea/planificarea unui lot nou.
+ * Structured request payload for adding/planning a new lot.
  */
 public record PlanificaLotRequest(
     @NotBlank(message = "Codul lotului este obligatoriu")

@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Configurare OpenAPI 3.0 / Swagger UI cu suport integrat pentru autentificare JWT Bearer.
+ * OpenAPI 3.0 / Swagger UI configuration with integrated JWT Bearer authentication support.
  */
 @Configuration
 public class OpenApiConfig {
@@ -24,7 +24,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Supply Chain & Vendor Management (Procure-to-Pay) API")
                         .version("1.0.0")
-                        .description("REST API Enterprise conform cerintelor Master SDBIS: Achizitii, Receptie marfa, Control Calitate AQL, 3-Way Matching, Plati Stripe Sandbox si DMS.")
+                        .description("REST API Enterprise conform cerintelor Master SDBIS: Achizitii, Reception marfa, Control Calitate AQL, 3-Way Matching, Plati Stripe Sandbox si DMS.")
                         .contact(new Contact().name("Echipa SupplyChain P2P").email("contact@supplychain.ro"))
                         .license(new License().name("Apache 2.0").url("https://www.apache.org/licenses/LICENSE-2.0")))
                 .addSecurityItem(new SecurityRequirement().addList(securitySchemeName))

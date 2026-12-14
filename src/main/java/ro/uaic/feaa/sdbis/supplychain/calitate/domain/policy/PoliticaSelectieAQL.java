@@ -5,7 +5,7 @@ import ro.uaic.feaa.sdbis.supplychain.calitate.domain.PlanAQL;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainPolicy;
 
 /**
- * Politica de selectie a regimului de inspectie si planului AQL conform ISO 2859-1 (Other Business Rules - ADR-003).
+ * Inspection regime and AQL plan selection policy per ISO 2859-1 (Other Business Rules - ADR-003).
  * Adapteaza severitatea inspectiei in functie de calificativul furnizorului si marimea lotului.
  */
 @DomainPolicy
@@ -38,7 +38,7 @@ public class PoliticaSelectieAQL {
 
         int esantion;
         int acceptare;
-        double aql = 1.5; // Valoare AQL standard
+        double aql = 1.5; // Standard AQL value
 
         if (regim == RegimInspectie.TOTAL_100_PROCENT) {
             esantion = marimeLot;
@@ -66,7 +66,7 @@ public class PoliticaSelectieAQL {
             }
         }
 
-        // Asigura ca esantionul nu depaseste marimea lotului
+        // Ensures sample size does not exceed lot size
         if (esantion > marimeLot) {
             esantion = marimeLot;
         }

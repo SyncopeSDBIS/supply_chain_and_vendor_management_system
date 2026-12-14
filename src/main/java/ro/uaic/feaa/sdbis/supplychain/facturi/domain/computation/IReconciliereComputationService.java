@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Contract pentru Serviciul de Calcul Financiar si Reconciliere (Sprint 2 - ADR-003).
+ * Contract for Financial Computation and Reconciliation Service (Sprint 2 - ADR-003).
  */
 @DomainComputationService
 public interface IReconciliereComputationService {

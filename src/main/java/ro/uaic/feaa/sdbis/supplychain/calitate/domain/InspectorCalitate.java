@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.time.Instant;
 
 @AggregateRoot
 @Entity
@@ -55,10 +56,10 @@ public class InspectorCalitate implements Serializable {
     private List<Perioada> disponibilitate = new ArrayList<>();
 
     @Column(name = "created_at")
-    private java.time.Instant createdAt = java.time.Instant.now();
+    private Instant createdAt = Instant.now();
 
     @Column(name = "updated_at")
-    private java.time.Instant updatedAt = java.time.Instant.now();
+    private Instant updatedAt = Instant.now();
 
     @Version
     @Column(name = "version", nullable = false)
@@ -66,13 +67,13 @@ public class InspectorCalitate implements Serializable {
 
     @PrePersist
     protected void onPrePersist() {
-        if (createdAt == null) createdAt = java.time.Instant.now();
-        updatedAt = java.time.Instant.now();
+        if (createdAt == null) createdAt = Instant.now();
+        updatedAt = Instant.now();
     }
 
     @PreUpdate
     protected void onPreUpdate() {
-        updatedAt = java.time.Instant.now();
+        updatedAt = Instant.now();
     }
 
     protected InspectorCalitate() {}
@@ -101,8 +102,8 @@ public class InspectorCalitate implements Serializable {
     public List<Certificare> getCertificari() { return Collections.unmodifiableList(certificari); }
     public List<Perioada> getDisponibilitate() { return Collections.unmodifiableList(disponibilitate); }
     public Long getVersion() { return version; }
-    public java.time.Instant getCreatedAt() { return createdAt; }
-    public java.time.Instant getUpdatedAt() { return updatedAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 
     @Override
     public boolean equals(Object o) {

@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Comanda pentru initierea reconcilierii Three-Way Match (Factura vs. Comanda vs. NIR).
- * Suporta atat NIR singular cat si lista de NIR-uri consolidate pentru livrari partiale multiple (DDD-R01).
+ * Command for initiating Three-Way Match reconciliation (Invoice vs. Order vs. NIR).
+ * Supports both singular NIR and consolidated NIR list for multiple partial deliveries (DDD-R01).
  */
 public record ReconciliereCommand(UUID facturaId, UUID nirId, List<UUID> nirIds) {
 

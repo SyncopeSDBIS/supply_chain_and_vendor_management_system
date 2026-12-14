@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip SOA pentru servicii utilitare transversale (Utility Service / Cross-Cutting Service).
+ * SOA stereotype for cross-cutting utility services (Utility Service / Cross-Cutting Service).
  * Marchează componentele responsabile de funcționalități transversale reutilizabile în cadrul soluției:
  * audit operațional imutabil (JurnalAuditService), servicii de notificare (NotificariDispatcherService) etc.
  */

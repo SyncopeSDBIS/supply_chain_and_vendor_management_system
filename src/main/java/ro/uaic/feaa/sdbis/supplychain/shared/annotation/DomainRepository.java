@@ -7,8 +7,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip DDD pentru o interfata de Repository de domeniu (Output Port).
- * Ofera acces de tip colectie la agregatele din domeniu, independent de infrastructura tehnica.
+ * DDD stereotype for a domain repository interface (Output Port).
+ * Provides collection-like access to domain aggregates, independent of technical infrastructure.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

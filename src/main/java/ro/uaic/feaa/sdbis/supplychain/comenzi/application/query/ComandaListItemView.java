@@ -18,6 +18,7 @@ public record ComandaListItemView(
         StareComanda stareComanda,
         int numarLinii,
         int numarLoturi,
-        BigDecimal valoareTotalaEstimata
+        BigDecimal valoareTotalaEstimata,
+        String moneda
 ) implements Serializable {}
 

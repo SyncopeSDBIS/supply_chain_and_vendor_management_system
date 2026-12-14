@@ -11,14 +11,14 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
 /**
  * Verificarea automată a regulilor DDD Tactical Patterns folosind Adnotările Semantice.
  * Garantează integritatea arhitecturală la nivel de CI/CD:
- * 1. Entitățile interne (@DomainEntity) nu sunt accesate direct din Presentation/REST.
+ * 1. Internal entities (@DomainEntity) are not accessed directly from Presentation/REST.
  * 2. Entitățile interne (@DomainEntity) nu depind direct de Repository-uri (gestiune exclusivă prin Root).
- * 3. Repository-urile (@DomainRepository) sunt interfețe definite strict în Domain Layer.
+ * 3. Repositories (@DomainRepository) are interfaces defined strictly in the Domain Layer.
  * 4. Serviciile de domeniu (@DomainService, @DomainValidationService, @DomainComputationService, @DomainPolicy)
- *    sunt pure (nu depind de Spring, infrastructură sau straturi externe).
+ *    are pure (do not depend on Spring, infrastructure, or external layers).
  * 5. Serviciile de aplicație (@ApplicationService, @WorkflowService) rezidă strict în Application Layer.
  * 6. Serviciile CQRS (@QueryService) rezidă strict în Application Layer.
- * 7. Obiectele Valoare (@ValueObject) sunt imutabile (toate câmpurile de instanță sunt final).
+ * 7. Value Objects (@ValueObject) are immutable (all instance fields are final).
  * 8. Rădăcinile de agregat (@AggregateRoot) și Entitățile (@DomainEntity) rezidă exclusiv în Domain Layer.
  */
 @AnalyzeClasses(

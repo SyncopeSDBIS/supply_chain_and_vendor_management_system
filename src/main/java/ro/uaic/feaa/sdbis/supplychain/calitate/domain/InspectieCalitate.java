@@ -26,7 +26,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Aggregate Root pentru inspectia de calitate AQL (Figura 20 si 23).
+ * Aggregate Root for AQL quality inspection (Figures 20 and 23).
  */
 @AggregateRoot
 @Entity
@@ -138,15 +138,20 @@ public class InspectieCalitate implements Serializable {
     }
 
     public void incepe() {
-        if (this.stareInspectie != StareInspectie.InspectorAlocat && this.stareInspectie != StareInspectie.InReinspectie) {
+        if (this.stareInspectie != StareInspectie.Programata
+                && this.stareInspectie != StareInspectie.InspectorAlocat
+                && this.stareInspectie != StareInspectie.InReinspectie) {
             throw new IllegalStateException("Inspectia nu poate fi inceputa in starea: " + stareInspectie);
         }
         this.stareInspectie = StareInspectie.InDesfasurare;
     }
 
     public VerdictInspectieEvent inregistreazaVerdict(int defecteGasite) {
-        if (this.stareInspectie != StareInspectie.InDesfasurare) {
-            throw new IllegalStateException("Verdictul se poate inregistra doar cand inspectia este InDesfasurare");
+        if (this.stareInspectie != StareInspectie.InDesfasurare
+                && this.stareInspectie != StareInspectie.Programata
+                && this.stareInspectie != StareInspectie.InspectorAlocat
+                && this.stareInspectie != StareInspectie.InReinspectie) {
+            throw new IllegalStateException("Verdictul nu poate fi inregistrat in starea: " + stareInspectie);
         }
         this.defecteGasite = defecteGasite;
         this.verdict = this.plan.decide(defecteGasite);

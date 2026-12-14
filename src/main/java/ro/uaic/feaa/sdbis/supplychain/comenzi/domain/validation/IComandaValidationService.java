@@ -9,8 +9,8 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainValidationService;
 import java.math.BigDecimal;
 
 /**
- * Contract pentru Serviciul de Validare a Domeniului Comenzi (ADR-003).
- * Trateaza validari complexe, cross-entity si cross-aggregate (Furnizor - Comanda).
+ * Contract for Order Domain Validation Service (ADR-003).
+ * Handles complex validations, cross-entity and cross-aggregate (Supplier - Order).
  */
 @DomainValidationService
 public interface IComandaValidationService {
@@ -21,17 +21,17 @@ public interface IComandaValidationService {
     void valideazaComanda(ComandaAprovizionare comanda, boolean furnizorEligibil);
 
     /**
-     * Valideaza linia individuala de comanda (cantitate > 0, pret > 0).
+     * Validates individual order line (quantity > 0, price > 0).
      */
     void valideazaLinie(LinieComanda linie);
 
     /**
-     * Valideaza permisiunea tranzitiei catre o stare tinta.
+     * Validates permission for transition to a target state.
      */
     void valideazaTranzitieStare(ComandaAprovizionare comanda, StareComanda stareTinta);
 
     /**
-     * Valideaza operatiunea de receptie de marfa asociata comenzii.
+     * Validates goods reception operation associated with the order.
      */
-    void valideazaReceptie(ComandaAprovizionare comanda, BigDecimal cantitateReceptieTotala);
+    void valideazaReception(ComandaAprovizionare comanda, BigDecimal cantitateReceptionTotala);
 }

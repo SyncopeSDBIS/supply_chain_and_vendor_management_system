@@ -16,10 +16,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@org.springframework.test.context.TestPropertySource(properties = "security.seed-default-users=true")
+@TestPropertySource(properties = "security.seed-default-users=true")
 @DisplayName("DevSecOps - Enterprise JWT Authentication & Access Control Tests")
 public class JwtAuthenticationIntegrationTest {
 
@@ -76,7 +77,7 @@ public class JwtAuthenticationIntegrationTest {
 
         String token = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("token").asText();
 
-        // 2. Acces modul facturi cu Bearer token
+        // 2. Access invoices module with Bearer token
         mockMvc.perform(get("/api/facturi/scadente")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
@@ -95,7 +96,7 @@ public class JwtAuthenticationIntegrationTest {
 
         String token = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("token").asText();
 
-        // 2. Acces modul facturi cu token de achizitor -> 403 Forbidden
+        // 2. Access invoices module with buyer token -> 403 Forbidden
         mockMvc.perform(get("/api/facturi/scadente")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());

@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * Value Object pentru planul de esantionare conform ISO 2859-1 (Tabelul 2.2).
+ * Value Object for the sampling plan compliant with ISO 2859-1 (Table 2.2).
  * Invariant strict: numarRespingere = numarAcceptare + 1.
  */
 @ValueObject

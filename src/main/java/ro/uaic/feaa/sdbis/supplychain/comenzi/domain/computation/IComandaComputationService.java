@@ -7,7 +7,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainComputationService
 import java.math.BigDecimal;
 
 /**
- * Contract pentru Serviciul de Calcul al Domeniului Comenzi (Sprint 2 - ADR-003).
+ * Contract for Order Domain Computation Service (Sprint 2 - ADR-003).
  * Trateaza Entity Field Computations (totaluri, TVA, procent livrare)
  * si Entity View Computations (ComandaSummaryView).
  */
@@ -15,12 +15,12 @@ import java.math.BigDecimal;
 public interface IComandaComputationService {
 
     /**
-     * Calculeaza subtotalul comenzii (fara TVA) prin agregarea liniilor.
+     * Calculates order subtotal (excluding VAT) by aggregating lines.
      */
     BigDecimal calculSubtotal(ComandaAprovizionare comanda);
 
     /**
-     * Calculeaza TVA-ul aplicabil comenzii in baza cotei furnizate (ex: 0.19 pentru 19%).
+     * Calculates applicable VAT for the order based on provided rate (e.g., 0.19 for 19%).
      */
     BigDecimal calculTVA(ComandaAprovizionare comanda, BigDecimal cotaTVA);
 

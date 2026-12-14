@@ -18,11 +18,12 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-@org.springframework.test.context.TestPropertySource(properties = {
+@TestPropertySource(properties = {
     "security.allow-anonymous-fallback=true",
     "security.mock-headers.enabled=true"
 })
@@ -96,7 +97,7 @@ public class ComandaCtrlRestTest {
             Set.of("TABLA-01"),
             null
         );
-        // Stare Candidat -> Neeligibil
+        // Candidat state -> Ineligible
         furnizorRepo.add(f);
 
         String json = """

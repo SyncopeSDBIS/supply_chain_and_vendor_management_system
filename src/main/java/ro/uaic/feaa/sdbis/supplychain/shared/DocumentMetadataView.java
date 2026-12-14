@@ -15,5 +15,6 @@ public interface DocumentMetadataView {
     String getTipContinut();
     long getDimensiuneBytes();
     Instant getDataIncarcare();
+    String getIncarcatDe();
 }
 

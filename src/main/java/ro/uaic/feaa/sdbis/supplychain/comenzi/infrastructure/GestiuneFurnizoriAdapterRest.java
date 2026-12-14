@@ -6,8 +6,8 @@ import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.IGestiuneFurnizoriAdapter;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 
 /**
- * Adapter din Comenzi catre Calitate (Figura 11).
- * Consuma contractul public ICalitateModuleApi conform regulilor Modular Monolith.
+ * Adapter from Comenzi to Calitate (Figure 11).
+ * Consumes public contract ICalitateModuleApi per Modular Monolith rules.
  */
 @Component
 public class GestiuneFurnizoriAdapterRest implements IGestiuneFurnizoriAdapter {

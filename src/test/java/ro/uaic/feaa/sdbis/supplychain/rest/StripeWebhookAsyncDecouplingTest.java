@@ -7,13 +7,14 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.port.IStripeConfigPort;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.FacturaFurnizor;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.FacturaRepo;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.LinieFactura;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.OrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.OrdinPlataRepo;
+import ro.uaic.feaa.sdbis.supplychain.facturi.domain.StareOrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma;
 import ro.uaic.feaa.sdbis.supplychain.shared.CodMaterial;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
@@ -37,7 +38,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 @DisplayName("SEC-STRIPE-01: Stripe Webhook Asynchronous Decoupling & Idempotent Inbox Integration Tests")
 public class StripeWebhookAsyncDecouplingTest {
 
@@ -56,6 +56,9 @@ public class StripeWebhookAsyncDecouplingTest {
     @Autowired
     private OrdinPlataRepo ordinRepo;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     private String generateSignature(String payload) throws Exception {
         long timestamp = Instant.now().getEpochSecond();
         String secret = stripeConfigPort.getWebhookSecret();
@@ -70,23 +73,29 @@ public class StripeWebhookAsyncDecouplingTest {
     }
 
     @Test
-    @DisplayName("SEC-STRIPE-01: Endpoint-ul asincron confirma in < 500ms, salveaza in Inbox si este strict idempotent")
+    @DisplayName("SEC-STRIPE-01: Async endpoint acknowledges in < 500ms, persists to Inbox, and is strictly idempotent")
     void testAsyncDecoupledStripeWebhookProcessing() throws Exception {
-        // 1. Setup ordin de plata real
-        IdComanda idCmd = IdComanda.random();
-        IdFurnizor idFurnizor = IdFurnizor.random();
-        FacturaFurnizor factura = new FacturaFurnizor(
-                UUID.randomUUID(), "FC-STRIPE", "123", LocalDate.now(), LocalDate.now().plusDays(30),
-                idCmd, idFurnizor,
-                List.of(new LinieFactura(CodMaterial.of("M1"), BigDecimal.valueOf(10), "BUC", Suma.of(100.0, "EUR"), BigDecimal.valueOf(0.19))),
-                Currency.getInstance("EUR")
-        );
-        factura.trimiteLaVerificare();
-        factura.aproba();
-        facturaRepo.add(factura);
+        // 1. Setup ordin de plata real (comis in DB ca worker-ul asincron sa il vada)
+        OrdinPlata ordin = transactionTemplate.execute(status -> {
+            IdComanda idCmd = IdComanda.random();
+            IdFurnizor idFurnizor = IdFurnizor.random();
+            FacturaFurnizor factura = new FacturaFurnizor(
+                    UUID.randomUUID(), "FC-STRIPE-" + UUID.randomUUID().toString().substring(0, 6), "123",
+                    LocalDate.now(), LocalDate.now().plusDays(30),
+                    idCmd, idFurnizor,
+                    List.of(new LinieFactura(CodMaterial.of("M1"), BigDecimal.valueOf(10), "BUC", Suma.of(100.0, "EUR"), BigDecimal.valueOf(0.19))),
+                    Currency.getInstance("EUR")
+            );
+            factura.trimiteLaVerificare();
+            factura.aproba();
+            facturaRepo.add(factura);
 
-        OrdinPlata ordin = factura.creeazaOrdinPlata(Suma.of(1190.0, "EUR"), UUID.randomUUID());
-        ordinRepo.add(ordin);
+            OrdinPlata o = factura.creeazaOrdinPlata(Suma.of(1190.0, "EUR"), UUID.randomUUID());
+            o.aproba(UUID.randomUUID());
+            o.transmiteLaBanca();
+            ordinRepo.add(o);
+            return o;
+        });
 
         String eventId = "evt_async_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         String payload = """
@@ -132,6 +141,9 @@ public class StripeWebhookAsyncDecouplingTest {
         }
         assertTrue(inboxRepo.existaEveniment("stripe-webhook", inboxUuid),
                 "Evenimentul Stripe trebuie sa fie persistat in InboxRepo pentru garantie de idempotenta.");
+        OrdinPlata ordinActualizat = ordinRepo.findById(ordin.getIdOrdin()).orElseThrow();
+        assertEquals(StareOrdinPlata.Executat, ordinActualizat.getStareOrdin(),
+                "Ordinul trebuie marcat Executat atomic odata cu inregistrarea in Inbox.");
 
         // 4. Test Deduplicare / Idempotenta: Trimitere duplicat cu acelasi eventId
         mockMvc.perform(post("/api/webhooks/stripe/async")
@@ -141,5 +153,41 @@ public class StripeWebhookAsyncDecouplingTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("success"))
                 .andExpect(jsonPath("$.received").value(true));
+    }
+
+    @Test
+    @DisplayName("CRIT-03: Esec in worker-ul asincron (ordin inexistent) face rollback atomic si NU lasa inregistrare prematura in Inbox")
+    void testAsyncFailureDoesNotPrematurelyAckInbox() throws Exception {
+        String eventId = "evt_async_fail_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        String payload = """
+            {
+                "id": "%s",
+                "object": "event",
+                "type": "payment_intent.succeeded",
+                "data": {
+                    "object": {
+                        "id": "pi_async_fail_12345",
+                        "amount": 119000,
+                        "currency": "eur",
+                        "status": "succeeded",
+                        "metadata": {
+                            "idOrdin": "%s"
+                        }
+                    }
+                }
+            }
+            """.formatted(eventId, UUID.randomUUID());
+
+        String signature = generateSignature(payload);
+        mockMvc.perform(post("/api/webhooks/stripe/async")
+                        .header("Stripe-Signature", signature)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk());
+
+        Thread.sleep(300);
+        UUID inboxUuid = UUID.nameUUIDFromBytes(("stripe:" + eventId).getBytes(StandardCharsets.UTF_8));
+        assertFalse(inboxRepo.existaEveniment("stripe-webhook", inboxUuid),
+                "Cand procesarea esueaza, Inbox NU trebuie sa fie marcat procesat (rollback atomic).");
     }
 }

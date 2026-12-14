@@ -9,7 +9,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 
 /**
  * ADR-001: Dependency Cycles Verification.
- * Verifica faptul ca nucleele de domeniu (Domain Layers) sunt strict aciclice.
+ * Verifies that domain cores (Domain Layers) are strictly acyclic.
  */
 @AnalyzeClasses(
     packages = "ro.uaic.feaa.sdbis.supplychain",

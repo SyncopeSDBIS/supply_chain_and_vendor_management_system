@@ -46,9 +46,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 
 /**
- * Aggregate Root pentru Bounded Context-ul Procurement Order Management.
+ * Aggregate Root for the Procurement Order Management Bounded Context.
  * Garanteaza invarianții din Tabelul 2.1 (Lifecycle Guard, Lot Quantity Boundary, Cascading Cancellation, Quality Feedback).
  */
 @AggregateRoot
@@ -123,11 +124,13 @@ public class ComandaAprovizionare implements Serializable {
     @SuppressWarnings("serial") // Collection interface List does not implement Serializable directly; runtime instance is ArrayList
     private List<LinieComanda> linii = new ArrayList<>();
 
+    @JsonManagedReference("comanda-loturi")
     @OneToMany(mappedBy = "comanda", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderColumn(name = "lot_idx")
     @SuppressWarnings("serial") // Collection interface List does not implement Serializable directly; runtime instance is ArrayList
     private List<Lot> loturi = new ArrayList<>();
 
+    @JsonManagedReference("comanda-expedieri")
     @OneToMany(mappedBy = "comanda", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderColumn(name = "expediere_idx")
     @SuppressWarnings("serial") // Collection interface List does not implement Serializable directly; runtime instance is ArrayList
@@ -194,6 +197,14 @@ public class ComandaAprovizionare implements Serializable {
         this.aprobatDe = utilizatorId;
         this.dataAprobare = Instant.now();
         this.nivelAprobare = nivel;
+    }
+
+    public void returneazaLaDraft() {
+        validaStarePermiteOperatia(StareComanda.Aprobat);
+        this.stareComanda = StareComanda.Solicitat;
+        this.aprobatDe = null;
+        this.dataAprobare = null;
+        this.nivelAprobare = null;
     }
 
     public ComandaConfirmataEvent confirma(LocalDate dataPromisa) {
@@ -284,7 +295,7 @@ public class ComandaAprovizionare implements Serializable {
     }
 
     public ComandaInchisaEvent inchideComanda() {
-        validaStarePermiteOperatia(StareComanda.Receptionat);
+        validaStarePermiteOperatia(StareComanda.Receptionat, StareComanda.ReceptionatPartial);
         this.stareComanda = StareComanda.Inchis;
         this.dataInchidere = Instant.now();
         return new ComandaInchisaEvent(UUID.randomUUID(), Instant.now(), this.id);
@@ -299,7 +310,7 @@ public class ComandaAprovizionare implements Serializable {
 
         List<IdLot> loturiAnulate = new ArrayList<>();
         for (Lot lot : this.loturi) {
-            if (lot.esteInainteDeReceptie()) {
+            if (lot.esteInainteDeReception()) {
                 lot.anuleaza();
                 loturiAnulate.add(lot.getIdLot());
             }

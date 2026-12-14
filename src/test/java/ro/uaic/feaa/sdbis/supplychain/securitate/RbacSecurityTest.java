@@ -9,10 +9,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@org.springframework.test.context.TestPropertySource(properties = {
+@TestPropertySource(properties = {
     "security.mock-headers.enabled=true",
     "security.allow-anonymous-fallback=false"
 })
@@ -26,7 +27,7 @@ public class RbacSecurityTest {
     @DisplayName("RBAC: Buyer accesand modulul de facturi primeste 403 Forbidden")
     void testBuyerCannotAccessInvoices() throws Exception {
         mockMvc.perform(get("/api/facturi/scadente")
-                .header("X-User-Role", "ROLE_BUYER")
+                .header("X-User-Role", "ROLE_PROCUREMENT")
                 .header("X-User-Id", "buyer-user"))
             .andExpect(status().isForbidden());
     }
@@ -35,7 +36,7 @@ public class RbacSecurityTest {
     @DisplayName("RBAC: Quality Inspector accesand comenzi primeste 403 Forbidden")
     void testQualityInspectorCannotAccessOrders() throws Exception {
         mockMvc.perform(get("/api/comenzi/performanta?furnizorId=00000000-0000-0000-0000-000000000001")
-                .header("X-User-Role", "ROLE_QUALITY_INSPECTOR")
+                .header("X-User-Role", "ROLE_QUALITY")
                 .header("X-User-Id", "inspector-user"))
             .andExpect(status().isForbidden());
     }
@@ -44,16 +45,16 @@ public class RbacSecurityTest {
     private RbacSecurityFilter rbacSecurityFilter;
 
     @Test
-    @DisplayName("RBAC: Accountant accesand modulul facturi este autorizat")
+    @DisplayName("RBAC: Accountant accessing invoice module is authorized")
     void testAccountantCanAccessInvoices() throws Exception {
         mockMvc.perform(get("/api/facturi/scadente")
-                .header("X-User-Role", "ROLE_ACCOUNTANT")
+                .header("X-User-Role", "ROLE_FINANCE")
                 .header("X-User-Id", "accountant-user"))
             .andExpect(status().isOk());
     }
 
     @Test
-    @DisplayName("RBAC: Admin accesand modulul facturi este autorizat")
+    @DisplayName("RBAC: Admin accessing invoice module is authorized")
     void testAdminCanAccessInvoices() throws Exception {
         mockMvc.perform(get("/api/facturi/scadente")
                 .header("X-User-Role", "ROLE_ADMIN")
@@ -62,7 +63,7 @@ public class RbacSecurityTest {
     }
 
     @Test
-    @DisplayName("RBAC Hardened: Mock headers sunt respinse cand mockHeadersEnabled este false")
+    @DisplayName("RBAC Hardened: Mock headers rejected when mockHeadersEnabled is false")
     void testMockHeadersRejectedWhenDisabled() throws Exception {
         try {
             rbacSecurityFilter.setMockHeadersEnabled(false);

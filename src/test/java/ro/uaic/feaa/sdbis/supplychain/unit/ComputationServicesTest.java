@@ -88,7 +88,7 @@ public class ComputationServicesTest {
     }
 
     @Test
-    @DisplayName("ComandaComputation: Calcul procent livrare la receptie partiala si totala")
+    @DisplayName("ComandaComputation: Delivery percentage calculation for partial and complete reception")
     void testComandaProcentLivrareCalculation() {
         LinieComanda l = new LinieComanda(
             CodMaterial.of("MAT-01"),
@@ -125,7 +125,7 @@ public class ComputationServicesTest {
     // =========================================================================
 
     @Test
-    @DisplayName("CalculScorecard: Formule scorecard lunar si calificare furnizori")
+    @DisplayName("CalculScorecard: Monthly scorecard formulas and supplier qualification")
     void testScorecardCalculation() {
         Perioada luna = Perioada.ofLuna(2026, 3);
         IdFurnizor fId = IdFurnizor.random();
@@ -139,7 +139,7 @@ public class ComputationServicesTest {
     }
 
     @Test
-    @DisplayName("CalculScorecard: Entity View Computation - Dashboard Calitate")
+    @DisplayName("CalculScorecard: Entity View Computation - Quality Dashboard")
     void testCalitateDashboardViewComputation() {
         Furnizor f1 = FurnizorFactory.creeaza(
             "RO111", "F1 SRL", new Adresa("S1", "Iasi", "700000", "RO"),
@@ -190,7 +190,7 @@ public class ComputationServicesTest {
     // =========================================================================
 
     @Test
-    @DisplayName("ReconciliereComputation: Rest total de plata, indicatori plati si procent achitare")
+    @DisplayName("ReconciliereComputation: Total remaining balance, payment indicators, and settlement percentage")
     void testFacturaFinancialComputations() {
         IdComanda cId = IdComanda.random();
         IdFurnizor fId = IdFurnizor.random();

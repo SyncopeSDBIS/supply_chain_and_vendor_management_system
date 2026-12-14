@@ -17,9 +17,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Enterprise Adapter in modulul Comenzi ce furnizeaza metrici reale de performanta livrari (OTIF)
- * si asocierea furnizorilor la comenzi pentru evaluarea calitatii.
- * Decupleaza complet Bounded Context-ul Calitate de Comenzi (ADR-002 Inversion of Control).
+ * Enterprise Adapter in Comenzi module providing real delivery performance metrics (OTIF)
+ * and associating suppliers with orders for quality evaluation.
+ * Completely decouples Calitate Bounded Context from Comenzi (ADR-002 Inversion of Control).
  */
 @Component
 public class ComenziPerformantaLivrariAdapter implements IPerformantaLivrariAdapter, IFurnizorComandaAdapter {
@@ -33,34 +33,36 @@ public class ComenziPerformantaLivrariAdapter implements IPerformantaLivrariAdap
     @Override
     public PerformantaLivrariVO obtinePerformanta(IdFurnizor furnizorId, Perioada luna) {
         List<ComandaAprovizionare> comenzi = comandaRepo.findAllWithLiniiAndLoturi(furnizorId);
-        int total = 0;
-        int otifCount = 0;
-
         LocalDate start = luna != null ? luna.getDataInceput() : null;
         LocalDate end = luna != null ? luna.getDataFinalizare() : null;
 
-        for (ComandaAprovizionare c : comenzi) {
-            LocalDate dt = c.getDataComanda();
-            if (start != null && dt.isBefore(start)) {
-                continue;
-            }
-            if (end != null && dt.isAfter(end)) {
-                continue;
-            }
-            total++;
+        List<ComandaAprovizionare> comenziInPerioada = comenzi.stream()
+                .filter(c -> {
+                    LocalDate dt = c.getDataComanda();
+                    if (start != null && dt.isBefore(start)) {
+                        return false;
+                    }
+                    return end == null || !dt.isAfter(end);
+                })
+                .toList();
+
+        int total = comenziInPerioada.size();
+        int otifCount = 0;
+        for (ComandaAprovizionare c : comenziInPerioada) {
             boolean livratLaTimp = c.getDataLivrarePromisa() == null || !c.getDataLivrarePromisa().isAfter(c.getDataLivrareCeruta());
             if (c.esteAcoperitaIntegral() && livratLaTimp) {
                 otifCount++;
             }
         }
 
-        BigDecimal otif = total == 0 
-                ? BigDecimal.valueOf(100.0) 
+        BigDecimal otif = total == 0
+                ? BigDecimal.valueOf(100.0)
                 : BigDecimal.valueOf(otifCount)
                     .multiply(BigDecimal.valueOf(100))
                     .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
 
-        BigDecimal conformitatePret = BigDecimal.valueOf(100.0);
+        BigDecimal conformitatePret = ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretConformitateCalculator
+                .calculeazaConformitatePret(comenzi, comenziInPerioada);
         return new PerformantaLivrariVO(furnizorId, luna, otif, conformitatePret);
     }
 

@@ -19,22 +19,22 @@ import static org.junit.jupiter.api.Assertions.*;
 public class ComputationRulesTest {
 
     @Test
-    @DisplayName("Scorecard weighted formula: 40% OTIF + 40% Calitate + 20% Pret -> Grade Mapping")
+    @DisplayName("Scorecard weighted formula: 40% OTIF + 40% Quality + 20% Price -> Grade Mapping")
     void testScorecardGradeMapping() {
-        // Scenariul 1: OTIF=98%, Respingere=2% (Calitate=98%), Pret=100% -> Scor = 98.4 -> A
+        // Scenario 1: OTIF=98%, Rejection=2% (Quality=98%), Price=100% -> Score = 98.4 -> A
         Scor sA = Scor.ponderat(BigDecimal.valueOf(98.0), BigDecimal.valueOf(98.0), BigDecimal.valueOf(100.0));
         assertEquals(Calificativ.A, sA.calificativ());
         assertTrue(sA.getValoare().compareTo(BigDecimal.valueOf(90.0)) >= 0);
 
-        // Scenariul 2: OTIF=85%, Calitate=85%, Pret=90% -> Scor = 86.0 -> B
+        // Scenario 2: OTIF=85%, Quality=85%, Price=90% -> Score = 86.0 -> B
         Scor sB = Scor.ponderat(BigDecimal.valueOf(85.0), BigDecimal.valueOf(85.0), BigDecimal.valueOf(90.0));
         assertEquals(Calificativ.B, sB.calificativ());
 
-        // Scenariul 3: OTIF=70%, Calitate=70%, Pret=75% -> Scor = 71.0 -> C
+        // Scenario 3: OTIF=70%, Quality=70%, Price=75% -> Score = 71.0 -> C
         Scor sC = Scor.ponderat(BigDecimal.valueOf(70.0), BigDecimal.valueOf(70.0), BigDecimal.valueOf(75.0));
         assertEquals(Calificativ.C, sC.calificativ());
 
-        // Scenariul 4: OTIF=50%, Calitate=50%, Pret=60% -> Scor = 52.0 -> D
+        // Scenario 4: OTIF=50%, Quality=50%, Price=60% -> Score = 52.0 -> D
         Scor sD = Scor.ponderat(BigDecimal.valueOf(50.0), BigDecimal.valueOf(50.0), BigDecimal.valueOf(60.0));
         assertEquals(Calificativ.D, sD.calificativ());
     }

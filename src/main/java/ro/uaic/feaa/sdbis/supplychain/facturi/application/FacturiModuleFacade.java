@@ -49,7 +49,7 @@ public class FacturiModuleFacade implements IFacturiModuleApi {
     @Override
     public UUID initiazaPlata(UUID facturaId, BigDecimal suma, String moneda, UUID creatDe) {
         return facturaAppService.creeazaOrdinPlata(
-                new CreeazaOrdinPlataCommand(facturaId, Suma.of(suma.doubleValue(), moneda), creatDe));
+                new CreeazaOrdinPlataCommand(facturaId, Suma.of(suma, moneda), creatDe));
     }
 
     @Override

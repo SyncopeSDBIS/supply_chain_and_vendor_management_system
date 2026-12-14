@@ -30,9 +30,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
-@Transactional
 public class OutboxAndMessagingIntegrationTest {
 
     @Autowired
@@ -47,8 +47,11 @@ public class OutboxAndMessagingIntegrationTest {
     @Autowired
     private FurnizorRepo furnizorRepo;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     @Test
-    @DisplayName("Test EDA: Receptia comenzii genereaza NIR si Inspectie prin Outbox Dispatcher cu garantie de Idempotenta")
+    @DisplayName("EDA Test: Order reception triggers NIR and Inspection via Outbox Dispatcher with idempotency guarantee")
     void testEventDrivenReceptionAndIdempotency() {
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor f = new Furnizor(
@@ -58,7 +61,7 @@ public class OutboxAndMessagingIntegrationTest {
         );
         f.trimiteLaEvaluare();
         f.aproba();
-        furnizorRepo.add(f);
+        transactionTemplate.executeWithoutResult(s -> furnizorRepo.add(f));
 
         UUID cumparatorId = UUID.randomUUID();
         String nrComanda = "CMD-EDA-" + System.currentTimeMillis();
@@ -77,13 +80,19 @@ public class OutboxAndMessagingIntegrationTest {
 
         IdComanda comandaId = comandaAppService.creeazaComanda(createCmd);
 
-        // Aproba comanda conform politicilor (tranzitie Solicitat -> Aprobat)
-        comandaAppService.valideazaSiAproba(comandaId);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        UUID.randomUUID().toString(), null,
+                        Collections.singletonList(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+        );
+        try {
+            // Approves order per policies (transition Solicitat -> Aprobat)
+            comandaAppService.valideazaSiAproba(comandaId);
 
-        // Confirma comanda de catre furnizor (tranzitie Aprobat -> Confirmat)
-        comandaAppService.confirmaComanda(new ConfirmaComandaCommand(
-            comandaId, LocalDate.now().plusDays(7)
-        ));
+            // Supplier confirms order (transition Aprobat -> Confirmat)
+            comandaAppService.confirmaComanda(new ConfirmaComandaCommand(
+                comandaId, LocalDate.now().plusDays(7)
+            ));
 
         // Planifica un lot
         IdLot lotId = comandaAppService.planificaLot(
@@ -96,22 +105,31 @@ public class OutboxAndMessagingIntegrationTest {
             comandaId, "FAN Courier", "AWB-EDA-999", Collections.singleton(lotId)
         ));
 
-        // Inregistreaza receptie (salveaza ComandaReceptionataEvent in Outbox)
+        // Record reception (persists ComandaReceptionataEvent into Outbox)
         comandaAppService.inregistreazaReceptie(new InregistreazaReceptieCommand(
             comandaId, lotId, Cantitate.of(100.0, "KG")
         ));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
 
         // Dispatch evenimente nepublicate
         int dispatched = outboxDispatcher.dispatchUnpublishedEvents();
         assertTrue(dispatched >= 1, "Trebuie sa existe cel putin un eveniment expediat din Outbox");
 
-        // Verifica faptul ca FacturaEventListener a generat NIR-ul
+        // Verifies that FacturaEventListener generated the NIR (with async wait if needed)
         List<NIR> niruri = nirRepo.findByComandaId(comandaId);
+        int attempts = 0;
+        while (niruri.isEmpty() && attempts < 30) {
+            try { Thread.sleep(100); } catch (InterruptedException ignored) {}
+            niruri = nirRepo.findByComandaId(comandaId);
+            attempts++;
+        }
         assertFalse(niruri.isEmpty(), "NIR-ul trebuie sa fie generat automat in contextul Facturi");
         NIR nir = niruri.get(0);
         assertEquals(comandaId, nir.getComandaId());
 
-        // Test Idempotenta: daca redispeceram, numarul de NIR-uri pentru aceeasi comanda ramane 1!
+        // Idempotency Test: if redispatched, NIR count for the same order remains 1!
         outboxDispatcher.dispatchUnpublishedEvents();
         List<NIR> niruriDupaRedispecere = nirRepo.findByComandaId(comandaId);
         assertEquals(1, niruriDupaRedispecere.size(), "Idempotenta incalcata: a fost creat mai mult de un NIR!");

@@ -5,10 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Port pentru administrarea si persistenta mesajelor esuate din Dead-Letter Queue (AMQP-AUDIT-06).
+ * Port for managing and persisting failed messages from Dead-Letter Queue (AMQP-AUDIT-06).
  */
 public interface IDeadLetterParkingLotRepo {
     void salveazaMesajEsuat(DeadLetterMessageEntity entity);
     Optional<DeadLetterMessageEntity> gasesteDupaId(UUID id);
     List<DeadLetterMessageEntity> gasesteToateNeprocesate();
+    List<DeadLetterMessageEntity> findAll();
+    List<DeadLetterMessageEntity> findPaged(boolean doarActive, int page, int size);
+    long count(boolean doarActive);
+    DeadLetterMessageEntity save(DeadLetterMessageEntity entity);
 }

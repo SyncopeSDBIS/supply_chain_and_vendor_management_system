@@ -43,10 +43,24 @@ public class ComandaWorkflowRemediationTest {
     @Autowired
     private OutboxRepo outboxRepo;
 
+    @org.junit.jupiter.api.BeforeEach
+    void setUpAdminContext() {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        UUID.randomUUID().toString(), null,
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+        );
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void tearDownAdminContext() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @Test
     @DisplayName("valideazaSiAproba() valideaza politicile de aprobare, invarianții DDD si emite ComandaAprobataPublicEvent in Outbox")
     void testGenuineOrderApprovalWorkflow() {
-        // 1. Furnizor eligibil aprobat
+        // 1. Approved eligible supplier
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor furnizor = new Furnizor(
                 furnizorId,
@@ -62,11 +76,11 @@ public class ComandaWorkflowRemediationTest {
         furnizor.aproba();
         furnizorRepo.add(furnizor);
 
-        // 2. Creare comanda in stare Solicitat
+        // 2. Create order in Solicitat state
         LinieComanda linie = new LinieComanda(
                 CodMaterial.of("TABLA-01"),
                 Cantitate.of(200.0, "BUC"),
-                PretUnitar.of(150.0, "RON") // Total = 30,000 RON -> Nivel Aprobare: MANAGER_DEPARTAMENT
+                PretUnitar.of(150.0, "RON") // Total = 30,000 RON -> Nivel Approval: MANAGER_DEPARTAMENT
         );
         CreeazaComandaCommand cmd = new CreeazaComandaCommand(
                 "CMD-APROB-TEST-01",
@@ -79,7 +93,12 @@ public class ComandaWorkflowRemediationTest {
         );
         IdComanda comandaId = comandaAppService.creeazaComanda(cmd);
 
-        // 3. Executie aprobare reala
+        // 3. Execute real approval with MANAGER_DEPARTAMENT authority
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        UUID.randomUUID().toString(), null,
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PROCUREMENT")))
+        );
         assertDoesNotThrow(() -> comandaAppService.valideazaSiAproba(comandaId));
 
         ComandaAprovizionare comandaSalvata = comandaRepo.findById(comandaId).orElseThrow();
@@ -88,7 +107,7 @@ public class ComandaWorkflowRemediationTest {
         assertNotNull(comandaSalvata.getAprobatDe(), "Identificatorul aprobatorului trebuie sa fie persistat!");
         assertEquals("MANAGER_DEPARTAMENT", comandaSalvata.getNivelAprobare());
 
-        // 4. Verificare eveniment in Outbox
+        // 4. Verify event in Outbox
         List<DomainEvent> events = outboxRepo.pollUnpublishedEvents();
         boolean hasApprovalEvent = events.stream()
                 .anyMatch(e -> e instanceof ComandaAprobataPublicEvent ce
@@ -98,7 +117,7 @@ public class ComandaWorkflowRemediationTest {
     }
 
     @Test
-    @DisplayName("confirma() este imposibila inainte de aprobare (Solicitat) si reuseste dupa aprobare")
+    @DisplayName("confirma() fails prior to approval (Solicitat) and succeeds after approval")
     void testConfirmationRequiresApprovedState() {
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor furnizor = new Furnizor(
@@ -126,13 +145,13 @@ public class ComandaWorkflowRemediationTest {
         );
         IdComanda comandaId = comandaAppService.creeazaComanda(cmd);
 
-        // Confirmarea pe comanda neaprobata (in Solicitat) trebuie sa esueze
+        // Confirmation on unapproved order (in Solicitat) must fail
         assertThrows(IllegalStateException.class, () ->
                 comandaAppService.confirmaComanda(new ConfirmaComandaCommand(
                         comandaId, LocalDate.now().plusDays(5))),
                 "Confirmarea directa fara aprobare prealabila trebuie sa fie strict interzisa!");
 
-        // Dupa aprobare -> Confirmarea reuseste
+        // After approval -> Confirmation succeeds
         comandaAppService.valideazaSiAproba(comandaId);
         assertDoesNotThrow(() ->
                 comandaAppService.confirmaComanda(new ConfirmaComandaCommand(
@@ -143,7 +162,7 @@ public class ComandaWorkflowRemediationTest {
     }
 
     @Test
-    @DisplayName("PoliticaAprobareComanda.poateAproba() arunca SecurityException daca nivelul este insuficient")
+    @DisplayName("PoliticaAprobareComanda.poateAproba() throws SecurityException when authority level is insufficient")
     void testApprovalPolicyEnforcesThresholds() {
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor furnizor = new Furnizor(
@@ -160,7 +179,7 @@ public class ComandaWorkflowRemediationTest {
         furnizor.aproba();
         furnizorRepo.add(furnizor);
 
-        // Comanda de 60,000 RON (> 50,000 RON -> Nivel necesar: DIRECTOR_GENERAL)
+        // Order of 60,000 RON (> 50,000 RON -> Required level: DIRECTOR_GENERAL)
         CreeazaComandaCommand cmd = new CreeazaComandaCommand(
                 "CMD-PRAG-TEST-01",
                 furnizorId,
@@ -182,7 +201,7 @@ public class ComandaWorkflowRemediationTest {
                 comandaAppService.valideazaSiAproba(comandaId, UUID.randomUUID(),
                         NivelAprobare.MANAGER_DEPARTAMENT));
 
-        // Director General (rang 3) aproba comanda -> SUCCES
+        // General Manager (rank 3) approves order -> SUCCESS
         UUID directorId = UUID.randomUUID();
         assertDoesNotThrow(() ->
                 comandaAppService.valideazaSiAproba(comandaId, directorId,
@@ -195,9 +214,9 @@ public class ComandaWorkflowRemediationTest {
     }
 
     @Test
-    @DisplayName("valideazaSiAproba() respinge comanda daca furnizorul este suspendat sau neeligibil")
+    @DisplayName("valideazaSiAproba() rejects order when supplier is suspended or ineligible")
     void testApprovalFailsWhenSupplierIneligible() {
-        // Furnizor candidat (neaprobat)
+        // Candidate (unapproved) supplier
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor furnizor = new Furnizor(
                 furnizorId,
@@ -211,7 +230,7 @@ public class ComandaWorkflowRemediationTest {
         );
         furnizorRepo.add(furnizor);
 
-        // Fortare salvare directa comanda cu furnizor candidat
+        // Force direct order save with candidate supplier
         IdComanda comandaId = IdComanda.random();
         ComandaAprovizionare comanda = new ComandaAprovizionare(
                 comandaId,
@@ -225,7 +244,7 @@ public class ComandaWorkflowRemediationTest {
         );
         comandaRepo.add(comanda);
 
-        // Aprobarea trebuie sa arunce exceptie de business
+        // Approval must throw business exception
         assertThrows(IllegalStateException.class, () -> comandaAppService.valideazaSiAproba(comandaId));
     }
 }

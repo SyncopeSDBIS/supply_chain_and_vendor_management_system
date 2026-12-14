@@ -9,5 +9,6 @@ public enum StareNCR {
     ActiuneCorectivaInCurs,
     Verificat,
     Inchis,
-    Escaladat
+    Escaladat,
+    Anulat
 }

@@ -9,7 +9,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
  * ADR-003: Clean / Layered Architecture Verification.
- * Garanteaza fluxul corect al dependentelor intre layere conform Figurilor 7-10 din Project_OOAD.docx:
+ * Enforces correct dependency flow between layers per Figures 7-10 from Project_OOAD.docx:
  * - Domain nu depinde de Application, Presentation sau Infrastructure.
  * - Application nu depinde de Presentation sau Infrastructure.
  */

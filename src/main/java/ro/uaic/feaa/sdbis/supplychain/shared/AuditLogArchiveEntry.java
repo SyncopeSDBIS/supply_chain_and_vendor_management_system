@@ -10,8 +10,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Entitate JPA pentru stocarea pe termen lung a inregistrarilor de audit arhivate (cold-storage, OPS-01).
- * Folosita pentru prevenirea degradarii de performanta I/O pe tabela tranzactionala activa shared_audit_log.
+ * JPA Entity for long-term cold storage of archived audit logs (OPS-01).
+ * Used to prevent I/O performance degradation on active transactional table shared_audit_log.
  */
 @Entity
 @Table(name = "shared_audit_log_archive")

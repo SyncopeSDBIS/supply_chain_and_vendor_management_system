@@ -11,9 +11,11 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.List;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 
 /**
- * Configurare Content Negotiation JSON + XML si CORS conform cerintelor Sprint 4 (ADR-007 si ADR-008).
+ * Configuration of JSON + XML Content Negotiation and CORS per Sprint 4 requirements (ADR-007 and ADR-008).
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -26,20 +28,23 @@ public class WebConfig implements WebMvcConfigurer {
             .ignoreAcceptHeader(false)
             .defaultContentType(MediaType.APPLICATION_JSON)
             .mediaType("json", MediaType.APPLICATION_JSON)
-            .mediaType("xml", MediaType.APPLICATION_XML);
+            .mediaType("xml", MediaType.APPLICATION_XML)
+            .mediaType("csv", MediaType.valueOf("text/csv"));
     }
 
     @Override
     public void extendMessageConverters(List<HttpMessageConverter<?>> converters) {
-        // Asigura suport JAXB pentru convertorul XML
+        // Ensures JAXB support and flexibility for the XML converter
         XmlMapper xmlMapper = new XmlMapper();
         xmlMapper.registerModule(new JakartaXmlBindAnnotationModule());
+        xmlMapper.registerModule(new JavaTimeModule());
+        xmlMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         converters.add(new MappingJackson2XmlHttpMessageConverter(xmlMapper));
     }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
+        registry.addMapping("/**")
             .allowedOriginPatterns(
                 "http://localhost:[*]",
                 "http://127.0.0.1:[*]",
@@ -48,7 +53,20 @@ public class WebConfig implements WebMvcConfigurer {
             )
             .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
             .allowedHeaders("*")
-            .exposedHeaders("Authorization", "Content-Disposition", "X-User-Role", "X-User-Id")
+            .exposedHeaders(
+                "Authorization",
+                "Content-Disposition",
+                "X-User-Role",
+                "X-User-Id",
+                "Location",
+                "ETag",
+                "RateLimit-Limit",
+                "RateLimit-Remaining",
+                "RateLimit-Reset",
+                "Deprecation",
+                "Sunset",
+                "Link"
+            )
             .allowCredentials(true)
             .maxAge(3600);
     }

@@ -15,7 +15,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.WorkflowService;
 import java.util.UUID;
 
 /**
- * Contract pentru Serviciul de Workflow Operațional Comenzi (Sprint 2 - ADR-003).
+ * Contract for Order Operational Workflow Service (Sprint 2 - ADR-003).
  * Orchestraza fluxurile de business si tranzactiile comenzilor de aprovizionare.
  */
 @WorkflowService

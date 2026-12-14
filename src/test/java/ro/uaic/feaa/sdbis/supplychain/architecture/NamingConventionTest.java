@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
 /**
- * Verificarea Conventiilor de Denumire conform cerintelor de arhitectura OOAD:
+ * Naming Conventions Verification per OOAD architecture requirements:
  * - Servicii: *Service
  * - Controllere REST: *Ctrl
  * - Comenzi: *Command

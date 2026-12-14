@@ -64,6 +64,18 @@ public class CreeazaComandaRequest implements Serializable {
 
     public CreeazaComandaRequest() {}
 
+    public CreeazaComandaRequest(String numarComanda, UUID furnizorId, UUID cumparatorId, LocalDate dataComanda, LocalDate dataLivrareCeruta, String depozit, List<LinieComandaRequestDTO> linii) {
+        this.numarComanda = numarComanda;
+        this.furnizorId = furnizorId;
+        this.cumparatorId = cumparatorId;
+        this.dataComanda = dataComanda;
+        this.dataLivrareCeruta = dataLivrareCeruta;
+        this.depozit = depozit;
+        if (linii != null) {
+            this.linii = linii;
+        }
+    }
+
     public String getNumarComanda() { return numarComanda; }
     public void setNumarComanda(String numarComanda) { this.numarComanda = numarComanda; }
 

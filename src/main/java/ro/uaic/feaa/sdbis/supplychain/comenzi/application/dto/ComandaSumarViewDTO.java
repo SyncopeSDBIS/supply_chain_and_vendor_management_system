@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Published Language DTO conform Figurilor 14 si 19 din Project_OOAD.docx.
+ * Published Language DTO conforming to Figures 14 and 19 from Project_OOAD.docx.
  * Suporta dubla serializare JSON (Jackson) si XML (JAXB).
  */
 @XmlRootElement(name = "comandaSummary")

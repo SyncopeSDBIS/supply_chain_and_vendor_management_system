@@ -18,10 +18,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@org.springframework.test.context.TestPropertySource(properties = {
+@TestPropertySource(properties = {
     "security.allow-anonymous-fallback=true",
     "security.mock-headers.enabled=true"
 })
@@ -35,7 +36,7 @@ public class DocumentStorageIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    @DisplayName("DMS: Incarcare factura scanata PDF si descarcare ulterioara a fisierului")
+    @DisplayName("DMS: Scanned invoice PDF upload and subsequent download")
     void testUploadAndDownloadDocument() throws Exception {
         UUID facturaId = UUID.randomUUID();
         byte[] continutFisier = "%PDF-1.4 Mock Invoice Content For Testing".getBytes();
@@ -59,7 +60,7 @@ public class DocumentStorageIntegrationTest {
         JsonNode responseNode = objectMapper.readTree(uploadResult.getResponse().getContentAsString());
         String documentId = responseNode.get("id").asText();
 
-        // 2. Cautare documente dupa referintaId
+        // 2. Search documents by referintaId
         mockMvc.perform(get("/api/documente/referinta/" + facturaId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(documentId))

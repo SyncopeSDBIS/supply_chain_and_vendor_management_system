@@ -48,9 +48,9 @@ public class QueryServicesTest {
     private FacturaRepo facturaRepo;
 
     @Test
-    @DisplayName("Test CQRS Read Models: Interogari pentru Dashboard Livrari, Monitorizare Furnizori si Scadentar")
+    @DisplayName("CQRS Read Models Test: Queries for Delivery Dashboard, Supplier Monitoring, and Due Date Schedule")
     void testQueryServices() {
-        // Seed furnizor
+        // Seed supplier
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor furnizor = new Furnizor(
                 furnizorId,
@@ -66,7 +66,7 @@ public class QueryServicesTest {
         furnizor.aproba();
         furnizorRepo.add(furnizor);
 
-        // Seed comanda
+        // Seed order
         IdComanda comandaId = IdComanda.random();
         ComandaAprovizionare comanda = new ComandaAprovizionare(
                 comandaId,
@@ -80,7 +80,7 @@ public class QueryServicesTest {
         );
         comandaRepo.add(comanda);
 
-        // Seed factura
+        // Seed invoice
         FacturaFurnizor factura = new FacturaFurnizor(
                 UUID.randomUUID(), "FC", "1001", LocalDate.now(), LocalDate.now().plusDays(10),
                 comandaId, furnizorId,

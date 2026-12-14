@@ -15,4 +15,5 @@ public interface NIRRepo {
     boolean existaNIRPentruEvent(UUID eventId);
     List<NIR> findAll();
     List<NIR> findNIR(IdComanda comandaId, int page, int size);
+    long countNIR(IdComanda comandaId);
 }

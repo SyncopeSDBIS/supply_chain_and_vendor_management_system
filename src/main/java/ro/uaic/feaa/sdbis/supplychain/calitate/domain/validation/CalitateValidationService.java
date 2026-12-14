@@ -10,8 +10,8 @@ import ro.uaic.feaa.sdbis.supplychain.shared.exception.DomainValidationException
 import java.util.Objects;
 
 /**
- * Implementare Domain Validation Service pentru Calitate (Sprint 2 - ADR-003).
- * Respecta izolarea pura de domeniu (ADR-011).
+ * Domain Validation Service implementation for Calitate (Sprint 2 - ADR-003).
+ * Complies with pure domain isolation (ADR-011).
  */
 @DomainValidationService
 public class CalitateValidationService implements ICalitateValidationService {

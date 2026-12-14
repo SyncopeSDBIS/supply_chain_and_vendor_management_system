@@ -8,8 +8,8 @@ import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-// Global JPA Entity Listener pentru audit si reguli de lifecycle conform Sprint 3.
-// Inregistrat prin META-INF/orm.xml pentru toate entitatile din persistence unit.
+// Global JPA Entity Listener for auditing and lifecycle rules conforming to Sprint 3.
+// Registered via META-INF/orm.xml for all entities in the persistence unit.
 public class AggregateAuditAndComputationListener {
 
     private static final Logger log = LoggerFactory.getLogger(AggregateAuditAndComputationListener.class);

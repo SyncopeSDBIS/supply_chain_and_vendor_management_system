@@ -11,7 +11,7 @@ import java.util.UUID;
 /**
  * Politica de autorizare a platilor (Other Business Rules - ADR-003 / Project_OOAD):
  * 1. Principiul celor 4 ochi (Four-Eyes Principle): Creatorul ordinului de plata NU poate fi aprobatorul platii.
- * 2. Conditie stare factura: Factura trebuie sa fie AprobataLaPlata sau PartialPlatita.
+ * 2. Invoice state condition: Invoice must be AprobataLaPlata or PartialPlatita.
  * 3. Prag autorizare CFO: Platile ce depasesc 20,000 RON necesita aprobarea Directorului Financiar (CFO).
  */
 @DomainPolicy

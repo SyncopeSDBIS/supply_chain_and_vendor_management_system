@@ -31,6 +31,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.time.Instant;
 
 @AggregateRoot
 @Entity
@@ -55,11 +56,11 @@ public class NIR implements Serializable {
 
     @NotNull
     @Column(name = "event_sursa_id", nullable = false, unique = true)
-    private UUID eventSursaId; // Constrangere UNIQUE pentru garantia idempotentei
+    private UUID eventSursaId; // UNIQUE constraint for idempotency guarantee
 
     @NotNull
     @Column(name = "data_receptie", nullable = false)
-    private LocalDate dataReceptie;
+    private LocalDate dataReception;
 
     @NotEmpty
     @ElementCollection(fetch = FetchType.LAZY)
@@ -77,10 +78,10 @@ public class NIR implements Serializable {
     private String motivStornare;
 
     @Column(name = "created_at")
-    private java.time.Instant createdAt = java.time.Instant.now();
+    private Instant createdAt = Instant.now();
 
     @Column(name = "updated_at")
-    private java.time.Instant updatedAt = java.time.Instant.now();
+    private Instant updatedAt = Instant.now();
 
     @Version
     @Column(name = "version", nullable = false)
@@ -88,23 +89,23 @@ public class NIR implements Serializable {
 
     @PrePersist
     protected void onPrePersist() {
-        if (createdAt == null) createdAt = java.time.Instant.now();
-        updatedAt = java.time.Instant.now();
+        if (createdAt == null) createdAt = Instant.now();
+        updatedAt = Instant.now();
     }
 
     @PreUpdate
     protected void onPreUpdate() {
-        updatedAt = java.time.Instant.now();
+        updatedAt = Instant.now();
     }
 
     protected NIR() {}
 
-    public NIR(UUID idNIR, String numarNIR, IdComanda comandaId, UUID eventSursaId, LocalDate dataReceptie, List<LinieNIR> linii) {
+    public NIR(UUID idNIR, String numarNIR, IdComanda comandaId, UUID eventSursaId, LocalDate dataReception, List<LinieNIR> linii) {
         this.idNIR = Objects.requireNonNull(idNIR);
         this.numarNIR = Objects.requireNonNull(numarNIR);
         this.comandaId = Objects.requireNonNull(comandaId);
         this.eventSursaId = Objects.requireNonNull(eventSursaId);
-        this.dataReceptie = Objects.requireNonNull(dataReceptie);
+        this.dataReception = Objects.requireNonNull(dataReception);
         if (linii != null) this.linii.addAll(linii);
         this.stareNIR = StareNIR.Generat;
     }
@@ -163,11 +164,11 @@ public class NIR implements Serializable {
     public String getMotivStornare() { return motivStornare; }
     public IdComanda getComandaId() { return comandaId; }
     public UUID getEventSursaId() { return eventSursaId; }
-    public LocalDate getDataReceptie() { return dataReceptie; }
+    public LocalDate getDataReception() { return dataReception; }
     public List<LinieNIR> getLinii() { return Collections.unmodifiableList(linii); }
     public StareNIR getStareNIR() { return stareNIR; }
-    public java.time.Instant getCreatedAt() { return createdAt; }
-    public java.time.Instant getUpdatedAt() { return updatedAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
 
     @Override
@@ -184,6 +185,6 @@ public class NIR implements Serializable {
 
     @Override
     public String toString() {
-        return "NIR[id=" + idNIR + ", nr=" + numarNIR + ", stare=" + stareNIR + ", dataReceptie=" + dataReceptie + "]";
+        return "NIR[id=" + idNIR + ", nr=" + numarNIR + ", stare=" + stareNIR + ", dataReception=" + dataReception + "]";
     }
 }

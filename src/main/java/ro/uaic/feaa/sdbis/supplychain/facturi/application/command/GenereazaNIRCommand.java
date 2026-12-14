@@ -10,6 +10,6 @@ public record GenereazaNIRCommand(
     String numarNIR,
     IdComanda comandaId,
     UUID eventSursaId,
-    LocalDate dataReceptie,
+    LocalDate dataReception,
     List<LinieNIR> linii
 ) {}

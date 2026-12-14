@@ -33,10 +33,11 @@ import java.util.Currency;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.time.Instant;
 
 /**
- * Aggregate Root pentru Factura Furnizor (Figura 21 si 24).
- * Invariant strict: Creeaza OrdinPlata DOAR daca este AprobataLaPlata sau PartialPlatita,
+ * Aggregate Root for Supplier Invoice (Figures 21 and 24).
+ * Strict invariant: Creates OrdinPlata ONLY if status is AprobataLaPlata or PartialPlatita,
  * iar suma ordinului <= restDePlata.
  */
 @AggregateRoot
@@ -102,10 +103,10 @@ public class FacturaFurnizor implements Serializable {
     private StareFactura stareFactura;
 
     @Column(name = "created_at")
-    private java.time.Instant createdAt = java.time.Instant.now();
+    private Instant createdAt = Instant.now();
 
     @Column(name = "updated_at")
-    private java.time.Instant updatedAt = java.time.Instant.now();
+    private Instant updatedAt = Instant.now();
 
     @Version
     @Column(name = "version", nullable = false)
@@ -113,13 +114,13 @@ public class FacturaFurnizor implements Serializable {
 
     @PrePersist
     protected void onPrePersist() {
-        if (createdAt == null) createdAt = java.time.Instant.now();
-        updatedAt = java.time.Instant.now();
+        if (createdAt == null) createdAt = Instant.now();
+        updatedAt = Instant.now();
     }
 
     @PreUpdate
     protected void onPreUpdate() {
-        updatedAt = java.time.Instant.now();
+        updatedAt = Instant.now();
     }
 
     protected FacturaFurnizor() {}
@@ -140,8 +141,10 @@ public class FacturaFurnizor implements Serializable {
     }
 
     public void trimiteLaVerificare() {
-        if (this.stareFactura != StareFactura.Inregistrata && this.stareFactura != StareFactura.Blocata) {
-            throw new IllegalStateException("Factura can be verified only from Inregistrata or Blocata. Current: " + stareFactura);
+        if (this.stareFactura != StareFactura.Inregistrata
+                && this.stareFactura != StareFactura.Blocata
+                && this.stareFactura != StareFactura.Contestata) {
+            throw new IllegalStateException("Factura can be verified only from Inregistrata, Blocata, or Contestata. Current: " + stareFactura);
         }
         this.stareFactura = StareFactura.InVerificare;
     }
@@ -149,6 +152,16 @@ public class FacturaFurnizor implements Serializable {
     public void aproba() {
         if (this.stareFactura != StareFactura.InVerificare) {
             throw new IllegalStateException("Factura can be approved only from InVerificare. Current: " + stareFactura);
+        }
+        this.stareFactura = StareFactura.AprobataLaPlata;
+    }
+
+    public void aprobaCuOverride(String motiv) {
+        if (this.stareFactura != StareFactura.Blocata && this.stareFactura != StareFactura.InVerificare) {
+            throw new IllegalStateException("Override approval is allowed only from Blocata or InVerificare. Current: " + stareFactura);
+        }
+        if (motiv == null || motiv.isBlank()) {
+            throw new IllegalArgumentException("Un motiv de audit este obligatoriu pentru Variance Override.");
         }
         this.stareFactura = StareFactura.AprobataLaPlata;
     }
@@ -168,7 +181,7 @@ public class FacturaFurnizor implements Serializable {
     }
 
     /**
-     * FacturaFurnizor este singura poarta de creare pentru OrdinPlata (Control Financiar - Tabelul 2.3).
+     * FacturaFurnizor is the sole creation gateway for OrdinPlata (Financial Control - Table 2.3).
      */
     public OrdinPlata creeazaOrdinPlata(Suma suma, UUID creatDe) {
         if (!esteAprobataLaPlata() && this.stareFactura != StareFactura.PartialPlatita) {
@@ -206,12 +219,21 @@ public class FacturaFurnizor implements Serializable {
         this.stareFactura = StareFactura.Anulata;
     }
 
+    public void actualizeazaDateAdministrative(LocalDate dataScadenta) {
+        if (this.stareFactura == StareFactura.Platita || this.stareFactura == StareFactura.Anulata) {
+            throw new IllegalStateException("Nu se pot modifica datele administrative ale unei facturi in starea: " + stareFactura);
+        }
+        if (dataScadenta != null) {
+            this.dataScadenta = dataScadenta;
+        }
+    }
+
     public Suma calculeazaRestDePlata() {
         BigDecimal total = valoare.getValoareTotala();
         BigDecimal platit = sumaPlatita.getValoare();
         BigDecimal rest = total.subtract(platit);
         if (rest.compareTo(BigDecimal.ZERO) < 0) rest = BigDecimal.ZERO;
-        return new Suma(rest, sumaPlatita.getMoneda());
+        return new Suma(rest, getMoneda());
     }
 
     public boolean esteAprobataLaPlata() {
@@ -228,10 +250,19 @@ public class FacturaFurnizor implements Serializable {
     public List<LinieFactura> getLinii() { return Collections.unmodifiableList(linii); }
     public ValoareFactura getValoare() { return valoare; }
     public Suma getSumaPlatita() { return sumaPlatita; }
-    public Currency getMoneda() { return sumaPlatita != null ? sumaPlatita.getMoneda() : Currency.getInstance("RON"); }
+    public Currency getMoneda() {
+        if (sumaPlatita != null && sumaPlatita.getMoneda() != null) {
+            return sumaPlatita.getMoneda();
+        }
+        if (linii != null && !linii.isEmpty() && linii.get(0).getPretUnitar() != null
+                && linii.get(0).getPretUnitar().getMoneda() != null) {
+            return linii.get(0).getPretUnitar().getMoneda();
+        }
+        throw new IllegalStateException("Moneda facturii " + idFactura + " nu este definita.");
+    }
     public StareFactura getStareFactura() { return stareFactura; }
-    public java.time.Instant getCreatedAt() { return createdAt; }
-    public java.time.Instant getUpdatedAt() { return updatedAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
 
     @Override

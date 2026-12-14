@@ -39,4 +39,25 @@ public class DeadLetterParkingLotRepoJPA extends AbstractRepositoryJPA<DeadLette
         return em.createQuery("SELECT d FROM DeadLetterMessageEntity d WHERE d.retried = false ORDER BY d.failedAt DESC",
                 DeadLetterMessageEntity.class).getResultList();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DeadLetterMessageEntity> findPaged(boolean doarActive, int page, int size) {
+        String q = doarActive
+                ? "SELECT d FROM DeadLetterMessageEntity d WHERE d.retried = false ORDER BY d.failedAt DESC"
+                : "SELECT d FROM DeadLetterMessageEntity d ORDER BY d.failedAt DESC";
+        return em.createQuery(q, DeadLetterMessageEntity.class)
+                .setFirstResult(page * size)
+                .setMaxResults(size)
+                .getResultList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long count(boolean doarActive) {
+        String q = doarActive
+                ? "SELECT count(d) FROM DeadLetterMessageEntity d WHERE d.retried = false"
+                : "SELECT count(d) FROM DeadLetterMessageEntity d";
+        return em.createQuery(q, Long.class).getSingleResult();
+    }
 }

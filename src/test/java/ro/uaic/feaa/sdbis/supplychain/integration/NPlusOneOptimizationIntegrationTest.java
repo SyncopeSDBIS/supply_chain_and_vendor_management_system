@@ -47,7 +47,7 @@ public class NPlusOneOptimizationIntegrationTest {
     private CalitateModuleFacade calitateFacade;
 
     @Test
-    @DisplayName("Test Eliminare N+1 în Calculează OTIF: Comenzile, Liniile și Loturile sunt aduse în memorie via 2-Step Fetch")
+    @DisplayName("N+1 Elimination Test in OTIF Calculation: Orders, Lines, and Lots are loaded via 2-Step Fetch")
     void testCalculOTIFEliminatesNPlusOne() {
         IdFurnizor fId = IdFurnizor.random();
         Furnizor f = new Furnizor(fId, "RO" + (System.currentTimeMillis() % 10000000), "Furnizor OTEL SRL",
@@ -62,10 +62,19 @@ public class NPlusOneOptimizationIntegrationTest {
                 LocalDate.now(), LocalDate.now().plusDays(10), "Depozit Iasi", List.of(linie)
         ));
 
-        comandaAppService.valideazaSiAproba(cId);
-        comandaAppService.confirmaComanda(new ConfirmaComandaCommand(cId, LocalDate.now().plusDays(8)));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        UUID.randomUUID().toString(), null,
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+        );
+        try {
+            comandaAppService.valideazaSiAproba(cId);
+            comandaAppService.confirmaComanda(new ConfirmaComandaCommand(cId, LocalDate.now().plusDays(8)));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
 
-        // Calcul OTIF - apeleaza findAllWithLiniiAndLoturi(fId) care incarca liniile si loturile in exact 2 query-uri
+        // OTIF Calculation - calls findAllWithLiniiAndLoturi(fId) which loads lines and lots in exactly 2 queries
         var otifView = comandaQueryService.calculeazaIndicatoriOTIF(fId, Perioada.lunaCurenta());
 
         assertNotNull(otifView);

@@ -54,7 +54,7 @@ public class PerformanceAndSlaTest {
     }
 
     @Test
-    @DisplayName("SLA Reconciliere: Reconcilierea in batch a 5.000 de facturi ruleaza in < 60 secunde")
+    @DisplayName("Reconciliation SLA: Batch reconciliation of 5,000 invoices completes in < 60 seconds")
     void testBatchReconciliere5000FacturiUnder60Seconds() {
         ReconciliereService reconciliereService = new ReconciliereService();
         Toleranta toleranta = Toleranta.standard();

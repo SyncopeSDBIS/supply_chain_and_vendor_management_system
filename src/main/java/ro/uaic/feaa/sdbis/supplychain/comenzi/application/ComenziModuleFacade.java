@@ -72,7 +72,7 @@ public class ComenziModuleFacade implements IComenziModuleApi {
                         PretUnitar.of(l.pretUnitar(), l.moneda())))
                 .toList();
 
-        String numar = "CMD-" + System.currentTimeMillis();
+        String numar = "CMD-" + LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         CreeazaComandaCommand internalCmd = new CreeazaComandaCommand(
                 numar,
                 IdFurnizor.of(cmd.furnizorId()),

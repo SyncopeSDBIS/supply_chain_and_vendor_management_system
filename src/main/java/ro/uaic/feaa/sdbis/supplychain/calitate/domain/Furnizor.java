@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 
 @AggregateRoot
 @Entity
@@ -95,6 +96,7 @@ public class Furnizor implements Serializable {
     @Column(name = "stare_furnizor", nullable = false, length = 50)
     private StareFurnizor stareFurnizor;
 
+    @JsonManagedReference("furnizor-scorecarduri")
     @OneToMany(mappedBy = "furnizor", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderColumn(name = "scorecard_idx")
     @SuppressWarnings("serial") // Collection interface List does not implement Serializable directly; runtime instance is ArrayList
@@ -105,10 +107,10 @@ public class Furnizor implements Serializable {
     private int inspectiiNeconformeConsecutive = 0;
 
     @Column(name = "created_at")
-    private java.time.Instant createdAt = java.time.Instant.now();
+    private Instant createdAt = Instant.now();
 
     @Column(name = "updated_at")
-    private java.time.Instant updatedAt = java.time.Instant.now();
+    private Instant updatedAt = Instant.now();
 
     @Version
     @Column(name = "version", nullable = false)
@@ -116,13 +118,13 @@ public class Furnizor implements Serializable {
 
     @PrePersist
     protected void onPrePersist() {
-        if (createdAt == null) createdAt = java.time.Instant.now();
-        updatedAt = java.time.Instant.now();
+        if (createdAt == null) createdAt = Instant.now();
+        updatedAt = Instant.now();
     }
 
     @PreUpdate
     protected void onPreUpdate() {
-        updatedAt = java.time.Instant.now();
+        updatedAt = Instant.now();
     }
 
     protected Furnizor() {}
@@ -194,7 +196,7 @@ public class Furnizor implements Serializable {
     }
 
     public FurnizorSuspendatEvent inregistreazaRezultatInspectie(Verdict verdict) {
-        if (verdict == Verdict.Conforma) {
+        if (verdict != null && verdict.esteConforma()) {
             this.inspectiiNeconformeConsecutive = 0;
             return null;
         } else {
@@ -219,8 +221,18 @@ public class Furnizor implements Serializable {
         return new FurnizorBlocatEvent(UUID.randomUUID(), Instant.now(), this.id, motiv);
     }
 
+    public void reactiveazaPentruEvaluare(String motiv) {
+        if (this.stareFurnizor != StareFurnizor.Suspendat && this.stareFurnizor != StareFurnizor.Blocat) {
+            throw new IllegalStateException("Doar furnizorii Suspendat sau Blocat pot fi trimisi la re-evaluare. Stare curenta: " + stareFurnizor);
+        }
+        this.stareFurnizor = StareFurnizor.InEvaluare;
+        this.inspectiiNeconformeConsecutive = 0;
+    }
+
     public boolean esteEligibilPentruComenzi() {
-        return this.stareFurnizor == StareFurnizor.Aprobat || this.stareFurnizor == StareFurnizor.Conditionat;
+        return this.stareFurnizor == StareFurnizor.Aprobat
+                || this.stareFurnizor == StareFurnizor.Calificat
+                || this.stareFurnizor == StareFurnizor.Conditionat;
     }
 
     public int calculeazaLuniConsecutiveBSauMaiBun() {
@@ -262,8 +274,8 @@ public class Furnizor implements Serializable {
     public StareFurnizor getStareFurnizor() { return stareFurnizor; }
     public List<ScorecardLunar> getScorecarduri() { return Collections.unmodifiableList(scorecarduri); }
     public int getInspectiiNeconformeConsecutive() { return inspectiiNeconformeConsecutive; }
-    public java.time.Instant getCreatedAt() { return createdAt; }
-    public java.time.Instant getUpdatedAt() { return updatedAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
 
     @Override

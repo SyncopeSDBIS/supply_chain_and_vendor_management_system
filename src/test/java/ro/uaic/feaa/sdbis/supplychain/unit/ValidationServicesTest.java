@@ -63,7 +63,7 @@ public class ValidationServicesTest {
     // =========================================================================
 
     @Test
-    @DisplayName("ComandaFactory & Validation: Scenariu valid comanda aprovizionare")
+    @DisplayName("ComandaFactory & Validation: Valid procurement order scenario")
     void testComandaValidation_ValidScenario() {
         LinieComanda linie = new LinieComanda(
             CodMaterial.of("MAT-001"),
@@ -86,7 +86,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("ComandaValidation: Scenariu invalid - furnizor neeligibil/neaprobat")
+    @DisplayName("ComandaValidation: Invalid scenario - ineligible/unapproved supplier")
     void testComandaValidation_FurnizorNeeligibil() {
         LinieComanda linie = new LinieComanda(
             CodMaterial.of("MAT-001"),
@@ -111,7 +111,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("ComandaFactory: Scenariu invalid - data livrare ceruta anterioara datei comenzii")
+    @DisplayName("ComandaFactory: Invalid scenario - requested delivery date prior to order date")
     void testComandaFactory_DataLivrareInvalida() {
         LinieComanda linie = new LinieComanda(
             CodMaterial.of("MAT-001"),
@@ -133,7 +133,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("ComandaValidation: Scenariu invalid - tranzitie interzisa dupa anulare")
+    @DisplayName("ComandaValidation: Invalid scenario - forbidden transition following cancellation")
     void testComandaValidation_TranzitieDupaAnulare() {
         LinieComanda linie = new LinieComanda(
             CodMaterial.of("MAT-001"),
@@ -163,7 +163,7 @@ public class ValidationServicesTest {
     // =========================================================================
 
     @Test
-    @DisplayName("FurnizorFactory & CalitateValidation: Scenariu valid creare si validare furnizor")
+    @DisplayName("FurnizorFactory & CalitateValidation: Valid supplier creation and validation scenario")
     void testFurnizorValidation_ValidScenario() {
         Furnizor f = FurnizorFactory.creeaza(
             "RO12345678",
@@ -209,7 +209,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("CalitateValidation: PlanAQL validation - esantion nu poate depasi lotul")
+    @DisplayName("CalitateValidation: PlanAQL validation - sample cannot exceed lot size")
     void testCalitateValidation_PlanAQLEsantionDepasit() {
         PlanAQL plan = PlanAQL.standard(1.5, 100, 2);
 
@@ -224,7 +224,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("CalitateValidation: Inspectie programata in afara certificarii inspectorului")
+    @DisplayName("CalitateValidation: Inspection scheduled outside inspector certification validity")
     void testCalitateValidation_CertificareInspectorExpirata() {
         PlanAQL plan = PlanAQL.standard(1.0, 50, 1);
         Perioada perioadaInspectie = Perioada.of(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 5));
@@ -238,7 +238,7 @@ public class ValidationServicesTest {
             perioadaInspectie
         );
 
-        // Inspector certificare expira inainte de inspectie (in mai 2026)
+        // Inspector certification expires before inspection (in May 2026)
         Perioada certificareExpirata = Perioada.of(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 5, 20));
 
         DomainValidationException ex = assertThrows(DomainValidationException.class, () ->
@@ -298,14 +298,14 @@ public class ValidationServicesTest {
         IdFurnizor furnizorId = IdFurnizor.random();
         IdLot lotId = IdLot.random();
 
-        // Comanda: 100 BUC x 50 RON = 5000 RON fara TVA
+        // Order: 100 PCS x 50 RON = 5000 RON excluding VAT
         LinieSumar linieSumar = new LinieSumar(CodMaterial.of("MAT-01"), BigDecimal.valueOf(100), BigDecimal.valueOf(50));
         ComandaSummaryVO comanda = new ComandaSummaryVO(comandaId, List.of(linieSumar));
 
         LinieNIR ln = new LinieNIR(lotId, CodMaterial.of("MAT-01"), BigDecimal.valueOf(100), "BUC");
         NIR nir = NIRFactory.creeaza("NIR-01", comandaId, UUID.randomUUID(), LocalDate.now(), List.of(ln));
 
-        // Factura cu diferenta de 1% (5050 RON fara TVA) -> Admisibila in toleranta de 2%
+        // Invoice with 1% discrepancy (5050 RON excluding VAT) -> Permissible within 2% tolerance
         LinieFactura lf1 = new LinieFactura(
             CodMaterial.of("MAT-01"),
             BigDecimal.valueOf(100),
@@ -316,7 +316,7 @@ public class ValidationServicesTest {
         FacturaFurnizor f1 = FacturaFactory.creeaza("FC", "1", LocalDate.now(), LocalDate.now().plusDays(30), comandaId, furnizorId, List.of(lf1), Currency.getInstance("RON"));
         assertDoesNotThrow(() -> facturaValidationService.valideaza3WayMatch(f1, nir, comanda, 2.0));
 
-        // Factura cu diferenta de 5% (5250 RON fara TVA) -> Depaseste toleranta de 2%
+        // Invoice with 5% discrepancy (5250 RON excluding VAT) -> Exceeds 2% tolerance
         LinieFactura lf2 = new LinieFactura(
             CodMaterial.of("MAT-01"),
             BigDecimal.valueOf(100),
@@ -333,7 +333,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("FacturaValidation: Ordin de plata depaseste restul de plata sau stare neaprobata")
+    @DisplayName("FacturaValidation: Payment order exceeds balance or unapproved state")
     void testFacturaValidation_OrdinPlataRestrictions() {
         IdComanda comandaId = IdComanda.random();
         IdFurnizor furnizorId = IdFurnizor.random();
@@ -345,7 +345,7 @@ public class ValidationServicesTest {
             new Suma(BigDecimal.valueOf(100), Currency.getInstance("RON")),
             BigDecimal.valueOf(0.19)
         );
-        // Total factura: 1000 + 190 TVA = 1190 RON
+        // Total invoice: 1000 + 190 VAT = 1190 RON
         FacturaFurnizor f = FacturaFactory.creeaza("FC", "OP-TEST", LocalDate.now(), LocalDate.now().plusDays(30), comandaId, furnizorId, List.of(lf), Currency.getInstance("RON"));
 
         // Scenariu 1: Inregistrata (neaprobata) -> Nu poate primi ordin de plata
@@ -354,7 +354,7 @@ public class ValidationServicesTest {
         );
         assertEquals("STARE_FACTURA_INELIGIBILA_PLATA", exStare.getCodEroare());
 
-        // Trecere in InVerificare si Aprobare
+        // Trecere in InVerificare si Approval
         f.trimiteLaVerificare();
         f.aproba();
 
@@ -373,7 +373,7 @@ public class ValidationServicesTest {
     // =========================================================================
 
     @Test
-    @DisplayName("Bean Validation: Entitati create valid respecta toate constrangerile de validare")
+    @DisplayName("Bean Validation: Validly created entities satisfy all validation constraints")
     void testBeanValidation_ValidEntities_NoViolations() {
         ComandaAprovizionare comanda = ComandaFactory.creeaza(
             "CMD-2026-BV-01",
@@ -430,7 +430,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("Bean Validation: Constrangeri incalcate sunt detectate corespunzator")
+    @DisplayName("Bean Validation: Violated constraints detected appropriately")
     void testBeanValidation_InvalidConstraints_ViolationsDetected() {
         LinieFactura lfInvalid = new LinieFactura(
             CodMaterial.of("MAT-01"),
@@ -494,7 +494,7 @@ public class ValidationServicesTest {
     }
 
     @Test
-    @DisplayName("PoliticaAutorizarePlata: Four-Eyes Principle, stare factura si prag CFO")
+    @DisplayName("PoliticaAutorizarePlata: Four-Eyes Principle, invoice status, and CFO threshold")
     void testPoliticaAutorizarePlata_FourEyesSiPragCFO() {
         UUID creatorId = UUID.randomUUID();
         UUID aprobatorId = UUID.randomUUID();
@@ -508,13 +508,13 @@ public class ValidationServicesTest {
         );
         assertTrue(exSame.getMessage().contains("Four-Eyes Principle incalcat"));
 
-        // 2. Stare factura ineligibila
+        // 2. Ineligible invoice state
         IllegalStateException exStare = assertThrows(IllegalStateException.class, () ->
             politicaAutorizarePlata.valideazaAutorizare(creatorId, aprobatorId, Suma.of(5000, "RON"), StareFactura.Inregistrata, false)
         );
         assertTrue(exStare.getMessage().contains("Factura nu este eligibila pentru plata"));
 
-        // 3. Prag CFO (> 20,000 RON fara rol CFO)
+        // 3. CFO threshold (> 20,000 RON without CFO role)
         IllegalStateException exCFO = assertThrows(IllegalStateException.class, () ->
             politicaAutorizarePlata.valideazaAutorizare(creatorId, aprobatorId, Suma.of(25000, "RON"), StareFactura.AprobataLaPlata, false)
         );

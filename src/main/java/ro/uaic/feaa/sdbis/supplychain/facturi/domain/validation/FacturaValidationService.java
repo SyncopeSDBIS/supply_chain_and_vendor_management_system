@@ -13,7 +13,7 @@ import java.math.RoundingMode;
 import java.util.Objects;
 
 /**
- * Implementare Domain Validation Service pentru Facturi si 3-Way Matching (Sprint 2 - ADR-003).
+ * Domain Validation Service implementation for Facturi and 3-Way Matching (Sprint 2 - ADR-003).
  * Respecta izolarea pura de domeniu si separarea de context Bounded Context (ADR-011).
  */
 @DomainValidationService

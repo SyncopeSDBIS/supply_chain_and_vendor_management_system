@@ -7,8 +7,8 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 
 /**
- * Configuratie Spring pentru injectarea instantei de java.time.Clock
- * in toate serviciile si componentele dependente de timp.
+ * Spring configuration for injecting Clock instance
+ * across all time-dependent services and components.
  */
 @Configuration
 public class DateTimeConfig {

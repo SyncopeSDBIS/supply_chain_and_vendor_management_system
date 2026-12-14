@@ -1,4 +1,6 @@
-@org.springframework.modulith.ApplicationModule(
-    type = org.springframework.modulith.ApplicationModule.Type.OPEN
+@ApplicationModule(
+    type = ApplicationModule.Type.OPEN
 )
 package ro.uaic.feaa.sdbis.supplychain.securitate;
+
+import org.springframework.modulith.ApplicationModule;

@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip SOA / Application pentru servicii de workflow operațional (Workflow Service / Orchestration Service).
+ * SOA / Application stereotype for operational workflow services (Workflow Service / Orchestration Service).
  * Marchează contractele și implementările fluxurilor operaționale complexe ale aplicației
  * (ex: flux aprovizionare comenzi, workflow recepție și calificare furnizori, workflow reconciliere și plăți).
  */

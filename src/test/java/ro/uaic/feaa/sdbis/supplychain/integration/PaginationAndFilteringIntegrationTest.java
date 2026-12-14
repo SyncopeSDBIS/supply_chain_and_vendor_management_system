@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.Currency;
 
 @SpringBootTest
 @Transactional
@@ -53,7 +54,7 @@ public class PaginationAndFilteringIntegrationTest {
     private ComandaApplicationService comandaAppService;
 
     @Test
-    @DisplayName("Test Paginare DB + Căutare Text: Filtrarea SQL LIKE este aplicată înainte de LIMIT/OFFSET")
+    @DisplayName("DB Pagination + Text Search Test: SQL LIKE filter applied prior to LIMIT/OFFSET")
     void testFurnizoriDbSearchAndPagination() {
         long ts = System.currentTimeMillis();
         Furnizor f1 = new Furnizor(IdFurnizor.random(), "RO" + (ts % 10000000 + 1), "Alpha Tech Solutions SRL",
@@ -80,19 +81,19 @@ public class PaginationAndFilteringIntegrationTest {
         f4.aproba();
         furnizorRepo.add(f4);
 
-        // Cautare dupa "Tech": Alpha Tech, Gamma Tech, Zeta Tech (3 rezultate in total)
-        // Pagina 0 cu dimensiune 2: trebuie sa returneze exact 2 rezultate ("Alpha Tech", "Gamma Tech")
+        // Search for "Tech": Alpha Tech, Gamma Tech, Zeta Tech (3 results in total)
+        // Page 0 of size 2: must return exactly 2 results ("Alpha Tech", "Gamma Tech")
         var pagina0 = calitateQueryService.listeazaFurnizori(null, "Tech", 0, 2);
         assertEquals(2, pagina0.size(), "Pagina 0 trebuie sa aiba exact 2 elemente paginate");
         assertEquals("Alpha Tech Solutions SRL", pagina0.get(0).denumire());
         assertEquals("Gamma Tech Industries SRL", pagina0.get(1).denumire());
 
-        // Pagina 1 cu dimensiune 2: trebuie sa returneze restul de 1 rezultat ("Zeta Tech")
+        // Page 1 of size 2: must return remainder of 1 result ("Zeta Tech")
         var pagina1 = calitateQueryService.listeazaFurnizori(null, "Tech", 1, 2);
         assertEquals(1, pagina1.size(), "Pagina 1 trebuie sa contina al 3-lea furnizor");
         assertEquals("Zeta Tech Automation SRL", pagina1.get(0).denumire());
 
-        // Pagina 2 cu dimensiune 2: trebuie sa fie vida
+        // Page 2 of size 2: must be empty
         var pagina2 = calitateQueryService.listeazaFurnizori(null, "Tech", 2, 2);
         assertTrue(pagina2.isEmpty(), "Pagina 2 trebuie sa fie goala");
     }
@@ -106,14 +107,14 @@ public class PaginationAndFilteringIntegrationTest {
         LinieFactura l1 = new LinieFactura(CodMaterial.of("M1"), BigDecimal.valueOf(10), "BUC", Suma.of(10.0, "EUR"), BigDecimal.valueOf(0.19));
         FacturaFurnizor fActiva = new FacturaFurnizor(
                 UUID.randomUUID(), "F-ACT", "101", LocalDate.now(), LocalDate.now().plusDays(10),
-                comandaId, furnizorId, List.of(l1), java.util.Currency.getInstance("EUR")
+                comandaId, furnizorId, List.of(l1), Currency.getInstance("EUR")
         );
         facturaRepo.add(fActiva);
 
         LinieFactura l2 = new LinieFactura(CodMaterial.of("M2"), BigDecimal.valueOf(20), "BUC", Suma.of(10.0, "EUR"), BigDecimal.valueOf(0.19));
         FacturaFurnizor fPlatita = new FacturaFurnizor(
                 UUID.randomUUID(), "F-PLA", "102", LocalDate.now().minusDays(20), LocalDate.now().minusDays(5),
-                comandaId, furnizorId, List.of(l2), java.util.Currency.getInstance("EUR")
+                comandaId, furnizorId, List.of(l2), Currency.getInstance("EUR")
         );
         fPlatita.inregistreazaPlata(Suma.of(238.0, "EUR"));
         facturaRepo.add(fPlatita);
@@ -121,7 +122,7 @@ public class PaginationAndFilteringIntegrationTest {
         LinieFactura l3 = new LinieFactura(CodMaterial.of("M3"), BigDecimal.valueOf(5), "BUC", Suma.of(10.0, "EUR"), BigDecimal.valueOf(0.19));
         FacturaFurnizor fAnulata = new FacturaFurnizor(
                 UUID.randomUUID(), "F-ANU", "103", LocalDate.now().minusDays(10), LocalDate.now().plusDays(5),
-                comandaId, furnizorId, List.of(l3), java.util.Currency.getInstance("EUR")
+                comandaId, furnizorId, List.of(l3), Currency.getInstance("EUR")
         );
         fAnulata.anuleaza();
         facturaRepo.add(fAnulata);
@@ -138,7 +139,7 @@ public class PaginationAndFilteringIntegrationTest {
     }
 
     @Test
-    @DisplayName("Test Comenzi Paginare cu 2-Step Fetch: Liniile și Loturile sunt încărcate complet fără N+1")
+    @DisplayName("Order Pagination Test with 2-Step Fetch: Lines and Lots are loaded completely without N+1")
     void testComenziPaginationAndDetailFetch() {
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor f = new Furnizor(furnizorId, "RO" + (System.currentTimeMillis() % 10000000), "Furnizor Comenzi SRL",

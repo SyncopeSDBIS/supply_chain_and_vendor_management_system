@@ -21,19 +21,19 @@ import static org.junit.jupiter.api.Assertions.*;
 public class WorkflowServicesTest {
 
     @Test
-    @DisplayName("Workflow Comenzi: Flux complet de la Solicitat -> Confirmat -> InTranzit -> ReceptionatPartial -> Receptionat")
+    @DisplayName("Workflow Comenzi: Complete flow from Solicitat -> Confirmat -> InTranzit -> ReceptionatPartial -> Receptionat")
     void testComandaLifecycleWorkflow_Success() {
         CodMaterial mat = CodMaterial.of("TABLA-01");
         LinieComanda linie = new LinieComanda(mat, Cantitate.of(200.0, "MP"), PretUnitar.of(45.0, "RON"));
 
-        // 1. Creare comanda (initial: Solicitat)
+        // 1. Create order (initial state: Solicitat)
         ComandaAprovizionare comanda = ComandaFactory.creeaza(
             "CMD-WF-001", IdFurnizor.random(), UUID.randomUUID(),
             LocalDate.now(), LocalDate.now().plusDays(14), "DEP-1", List.of(linie)
         );
         assertEquals(StareComanda.Solicitat, comanda.getStareComanda());
 
-        // 2. Aprobare operationala si confirmare furnizor
+        // 2. Operational approval and supplier confirmation
         comanda.aproba(UUID.randomUUID(), "MANAGER_DEPARTAMENT");
         assertEquals(StareComanda.Aprobat, comanda.getStareComanda());
 
@@ -46,25 +46,25 @@ public class WorkflowServicesTest {
         comanda.inregistreazaExpediere("DPD", "AWB-WF-1", Set.of(lot1, lot2));
         assertEquals(StareComanda.InTranzit, comanda.getStareComanda());
 
-        // 4. Receptie partiala lot 1 -> ReceptionatPartial
+        // 4. Partial reception of lot 1 -> ReceptionatPartial
         comanda.inregistreazaReceptie(lot1, Cantitate.of(100.0, "MP"));
         assertEquals(StareComanda.ReceptionatPartial, comanda.getStareComanda());
         assertFalse(comanda.esteAcoperitaIntegral());
 
-        // 5. Receptie finala lot 2 -> Receptionat
+        // 5. Final reception of lot 2 -> Receptionat
         comanda.inregistreazaReceptie(lot2, Cantitate.of(100.0, "MP"));
         assertEquals(StareComanda.Receptionat, comanda.getStareComanda());
         assertTrue(comanda.esteAcoperitaIntegral());
 
-        // 6. Inchidere comanda dupa reconciliere
+        // 6. Close order following reconciliation
         comanda.inchideComanda();
         assertEquals(StareComanda.Inchis, comanda.getStareComanda());
     }
 
     @Test
-    @DisplayName("Workflow Calitate: Flux calificare furnizor si inspectie AQL cu verdict")
+    @DisplayName("Workflow Calitate: Supplier qualification flow and AQL inspection with verdict")
     void testCalitateWorkflow_InspectieSiVerdict() {
-        // 1. Inregistrare furnizor candidat
+        // 1. Register candidate supplier
         Furnizor furnizor = FurnizorFactory.creeaza(
             "RO998877", "Furnizor Otel SA", new Adresa("Calea Chisinaului", "Iasi", "700000", "Romania"),
             Set.of(new Email("office@otel.ro")), new Iban("RO49AAAA1B31007593840000"),
@@ -72,7 +72,7 @@ public class WorkflowServicesTest {
         );
         assertEquals(StareFurnizor.Candidat, furnizor.getStareFurnizor());
 
-        // 2. Trimitere la evaluare si aprobare
+        // 2. Submit for evaluation and approval
         furnizor.trimiteLaEvaluare();
         assertEquals(StareFurnizor.InEvaluare, furnizor.getStareFurnizor());
         furnizor.aproba();
@@ -99,7 +99,7 @@ public class WorkflowServicesTest {
     }
 
     @Test
-    @DisplayName("Workflow Facturi & Plati: Inregistrare -> Verificare -> Aprobare -> Ordin de Plata -> Executie")
+    @DisplayName("Workflow Facturi & Plati: Registration -> Verification -> Approval -> Payment Order -> Execution")
     void testFacturiWorkflow_PlataIntegrala() {
         IdComanda comandaId = IdComanda.random();
         IdFurnizor furnizorId = IdFurnizor.random();
@@ -115,20 +115,20 @@ public class WorkflowServicesTest {
         );
         assertEquals(StareFactura.Inregistrata, factura.getStareFactura());
 
-        // 1. Verificare si Aprobare
+        // 1. Verification and Approval
         factura.trimiteLaVerificare();
         assertEquals(StareFactura.InVerificare, factura.getStareFactura());
         factura.aproba();
         assertEquals(StareFactura.AprobataLaPlata, factura.getStareFactura());
 
-        // 2. Emitere Ordin de Plata pentru suma integrala (1190 RON)
+        // 2. Issue Payment Order for full amount (1190 RON)
         UUID operatorId = UUID.randomUUID();
         Suma sumaPlata = new Suma(BigDecimal.valueOf(1190), Currency.getInstance("RON"));
         OrdinPlata op = factura.creeazaOrdinPlata(sumaPlata, operatorId);
         assertNotNull(op);
         assertEquals(StareOrdinPlata.Creat, op.getStareOrdin());
 
-        // 3. Aprobare ordin si transmitere la banca
+        // 3. Approve order and transmit to bank
         UUID aprobatorId = UUID.randomUUID();
         op.aproba(aprobatorId);
         assertEquals(StareOrdinPlata.Aprobat, op.getStareOrdin());
@@ -136,7 +136,7 @@ public class WorkflowServicesTest {
         op.transmiteLaBanca();
         assertEquals(StareOrdinPlata.TransmisLaBanca, op.getStareOrdin());
 
-        // 4. Confirmare executie si actualizare factura
+        // 4. Confirm execution and update invoice
         op.inregistreazaExecutie();
         assertEquals(StareOrdinPlata.Executat, op.getStareOrdin());
 
@@ -146,7 +146,7 @@ public class WorkflowServicesTest {
     }
 
     @Test
-    @DisplayName("Workflow Alternativ: Suspendare furnizor la defecte consecutive si blocare plati")
+    @DisplayName("Alternative Workflow: Supplier suspension on consecutive defects and payment withholding")
     void testWorkflowAlternativ_SuspendareSiBlocare() {
         Furnizor f = FurnizorFactory.creeaza(
             "RO555666", "Furnizor Risc SA", new Adresa("S1", "Iasi", "700000", "RO"),
@@ -157,7 +157,7 @@ public class WorkflowServicesTest {
         f.aproba();
         assertEquals(StareFurnizor.Aprobat, f.getStareFurnizor());
 
-        // Scorecard cu Calificativ C -> trece furnizorul in stare Conditionat
+        // Scorecard with Grade C -> transitions supplier to Conditionat state
         ScorecardLunar scC = new ScorecardLunar(
             UUID.randomUUID(), Perioada.ofLuna(2026, 1),
             BigDecimal.valueOf(70), BigDecimal.valueOf(5), BigDecimal.valueOf(70),
@@ -166,7 +166,7 @@ public class WorkflowServicesTest {
         f.aplicaScorecard(scC);
         assertEquals(StareFurnizor.Conditionat, f.getStareFurnizor());
 
-        // Inregistrare 2 inspectii neconforme consecutive in stare Conditionat -> devine Suspendat
+        // Registering 2 consecutive non-compliant inspections in Conditionat state -> transitions to Suspendat
         f.inregistreazaRezultatInspectie(Verdict.Neconforma);
         f.inregistreazaRezultatInspectie(Verdict.Neconforma);
         assertEquals(StareFurnizor.Suspendat, f.getStareFurnizor());

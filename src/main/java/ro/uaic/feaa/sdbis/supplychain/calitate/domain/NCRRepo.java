@@ -4,6 +4,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainRepository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,5 +15,7 @@ public interface NCRRepo {
     RaportNeconformitate save(RaportNeconformitate r);
     List<RaportNeconformitate> findAll();
     List<RaportNeconformitate> findNCR(IdFurnizor furnizorId, StareNCR stare, int page, int size);
+    long countNCR(IdFurnizor furnizorId, StareNCR stare);
+    Map<StareNCR, Long> countGroupByStare();
     List<RaportNeconformitate> findByFurnizorIds(List<IdFurnizor> furnizorIds);
 }

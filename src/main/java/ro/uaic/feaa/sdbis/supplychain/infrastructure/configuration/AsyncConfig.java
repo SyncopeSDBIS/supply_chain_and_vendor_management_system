@@ -13,7 +13,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
- * Configurație Enterprise pentru Procesare Asincronă decuplată.
+ * Enterprise Configuration for Decoupled Asynchronous Processing.
  * Elimină riscul de blocare / deadlock în HikariCP Connection Pool
  * prin izolarea operațiunilor de audit și propagării evenimentelor de domeniu pe thread-pool-uri dedicate.
  */
@@ -38,7 +38,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setWaitForTasksToCompleteOnShutdown(false);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();
-        log.info("[AsyncConfig] Initializat auditTaskExecutor: core=4, max=10, queue=2000, daemon=true");
+        log.info("[AsyncConfig] Initialized auditTaskExecutor: core=4, max=10, queue=2000, daemon=true");
         return executor;
     }
 
@@ -56,7 +56,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setWaitForTasksToCompleteOnShutdown(false);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();
-        log.info("[AsyncConfig] Initializat domainEventsTaskExecutor: core=4, max=16, queue=1000, daemon=true");
+        log.info("[AsyncConfig] Initialized domainEventsTaskExecutor: core=4, max=16, queue=1000, daemon=true");
         return executor;
     }
 
@@ -68,7 +68,7 @@ public class AsyncConfig implements AsyncConfigurer {
     @Override
     public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
         return (throwable, method, params) -> {
-            log.error("[Async Exception] Eroare la execuția asincronă în metoda: {} - Mesaj: {}",
+            log.error("[Async Exception] Error during async execution in method: {} - Message: {}",
                     method.getName(), throwable.getMessage(), throwable);
         };
     }

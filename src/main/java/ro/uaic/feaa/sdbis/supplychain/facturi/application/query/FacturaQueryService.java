@@ -14,6 +14,7 @@ import ro.uaic.feaa.sdbis.supplychain.facturi.domain.StareOrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.QueryService;
+import ro.uaic.feaa.sdbis.supplychain.shared.dto.PagedResponse;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -21,7 +22,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Optional;
 
+/**
+ * CQRS Query Service for the Invoicing, Reconciliation, and Payments Bounded Context.
+ * <p>
+ * Implements read-only queries, paginated invoice listings, Goods Receipt Note (NIR) views,
+ * payment order statuses, and due-date scheduling projections.
+ * </p>
+ */
 @Service
 @Transactional(readOnly = true)
 @QueryService
@@ -99,7 +108,16 @@ public class FacturaQueryService {
             .toList();
     }
 
-    public java.util.Optional<FacturaDetaliiView> obtineDetaliiFactura(UUID id) {
+    public PagedResponse<FacturaListItemView> listeazaFacturiPaged(UUID furnizorId, UUID comandaId, String stare, int page, int size) {
+        List<FacturaListItemView> items = listeazaFacturi(furnizorId, comandaId, stare, page, size);
+        IdFurnizor fId = furnizorId != null ? IdFurnizor.of(furnizorId) : null;
+        IdComanda cId = comandaId != null ? IdComanda.of(comandaId) : null;
+        StareFactura st = stare != null && !stare.isBlank() ? StareFactura.valueOf(stare.trim()) : null;
+        long total = facturaRepo.countFacturi(fId, cId, st);
+        return PagedResponse.of(items, page, size, total);
+    }
+
+    public Optional<FacturaDetaliiView> obtineDetaliiFactura(UUID id) {
         return facturaRepo.findById(id).map(f -> {
             boolean blocat = furnizoriBlocatiRepo.esteBlocat(f.getFurnizorId());
             var linii = f.getLinii().stream()
@@ -152,7 +170,7 @@ public class FacturaQueryService {
                     n.getNumarNIR(),
                     n.getComandaId().getValue(),
                     n.getEventSursaId(),
-                    n.getDataReceptie(),
+                    n.getDataReception(),
                     n.getStareNIR(),
                     linii
                 );
@@ -160,7 +178,14 @@ public class FacturaQueryService {
             .toList();
     }
 
-    public java.util.Optional<NIRListItemView> obtineDetaliiNIR(UUID id) {
+    public PagedResponse<NIRListItemView> listeazaNIRPaged(UUID comandaId, int page, int size) {
+        List<NIRListItemView> items = listeazaNIR(comandaId, page, size);
+        IdComanda cId = comandaId != null ? IdComanda.of(comandaId) : null;
+        long total = nirRepo.countNIR(cId);
+        return PagedResponse.of(items, page, size, total);
+    }
+
+    public Optional<NIRListItemView> obtineDetaliiNIR(UUID id) {
         return nirRepo.findById(id).map(n -> {
             var linii = n.getLinii().stream()
                 .map(l -> new NIRListItemView.LinieNIRView(
@@ -175,7 +200,7 @@ public class FacturaQueryService {
                 n.getNumarNIR(),
                 n.getComandaId().getValue(),
                 n.getEventSursaId(),
-                n.getDataReceptie(),
+                n.getDataReception(),
                 n.getStareNIR(),
                 linii
             );
@@ -202,7 +227,14 @@ public class FacturaQueryService {
             .toList();
     }
 
-    public java.util.Optional<OrdinPlataListItemView> obtineDetaliiOrdinPlata(UUID id) {
+    public PagedResponse<OrdinPlataListItemView> listeazaOrdinePlataPaged(UUID facturaId, String stare, int page, int size) {
+        List<OrdinPlataListItemView> items = listeazaOrdinePlata(facturaId, stare, page, size);
+        StareOrdinPlata st = stare != null && !stare.isBlank() ? StareOrdinPlata.valueOf(stare.trim()) : null;
+        long total = ordinPlataRepo.countOrdinePlata(facturaId, st);
+        return PagedResponse.of(items, page, size, total);
+    }
+
+    public Optional<OrdinPlataListItemView> obtineDetaliiOrdinPlata(UUID id) {
         return ordinPlataRepo.findById(id).map(o -> new OrdinPlataListItemView(
             o.getIdOrdin(),
             o.getFacturaId(),

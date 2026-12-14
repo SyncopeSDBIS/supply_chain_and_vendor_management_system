@@ -7,9 +7,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip DDD pentru o entitate de domeniu (Entity).
+ * DDD stereotype for a domain entity (Entity).
  * Un obiect care are identitate de sine statatoare (ID) si ciclu de viata,
- * dar este controlat din cadrul unui Aggregate Root.
+ * but is controlled from within an Aggregate Root.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

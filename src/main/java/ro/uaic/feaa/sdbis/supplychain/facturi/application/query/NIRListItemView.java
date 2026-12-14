@@ -12,7 +12,7 @@ public record NIRListItemView(
         String numarNIR,
         UUID comandaId,
         UUID eventSursaId,
-        LocalDate dataReceptie,
+        LocalDate dataReception,
         StareNIR stareNIR,
         List<LinieNIRView> linii
 ) implements Serializable {

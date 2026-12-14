@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Reprezentare generica sau fallback pentru evenimente de domeniu persistate in Outbox/Inbox.
+ * Generic representation or fallback for domain events stored in Outbox/Inbox.
  */
 public record StoredDomainEvent(
     UUID eventId,

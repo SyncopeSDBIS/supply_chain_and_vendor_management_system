@@ -7,9 +7,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip DDD pentru un serviciu de domeniu (Domain Service / Task Service).
+ * DDD stereotype for a domain service (Domain Service / Task Service).
  * Marchează componentele din Domain Layer care încapsulează logică de business pură,
- * reguli operaționale sau algoritmi ce implică multiple agregate și nu aparțin
+ * operational rules or algorithms involving multiple aggregates and not belonging
  * în mod natural unei singure entități sau rădăcini de agregat.
  * Rămâne complet decuplat de Spring sau alte framework-uri de infrastructură (ADR-011).
  */

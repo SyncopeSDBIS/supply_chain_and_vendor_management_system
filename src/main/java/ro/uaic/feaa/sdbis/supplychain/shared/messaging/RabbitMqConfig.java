@@ -126,7 +126,25 @@ public class RabbitMqConfig {
 
         Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter(mapper);
         DefaultClassMapper classMapper = new DefaultClassMapper();
-        classMapper.setTrustedPackages("*");
+        classMapper.setTrustedPackages(
+                "ro.uaic.feaa.sdbis.supplychain.shared",
+                "ro.uaic.feaa.sdbis.supplychain.shared.dto",
+                "ro.uaic.feaa.sdbis.supplychain.shared.messaging",
+                "ro.uaic.feaa.sdbis.supplychain.comenzi.domain",
+                "ro.uaic.feaa.sdbis.supplychain.comenzi.domain.event",
+                "ro.uaic.feaa.sdbis.supplychain.comenzi.api.event",
+                "ro.uaic.feaa.sdbis.supplychain.calitate.domain",
+                "ro.uaic.feaa.sdbis.supplychain.calitate.domain.event",
+                "ro.uaic.feaa.sdbis.supplychain.calitate.api.event",
+                "ro.uaic.feaa.sdbis.supplychain.facturi.domain",
+                "ro.uaic.feaa.sdbis.supplychain.facturi.domain.event",
+                "ro.uaic.feaa.sdbis.supplychain.facturi.api.event",
+                "ro.uaic.feaa.sdbis.supplychain.integration",
+                "java.util",
+                "java.lang",
+                "java.time",
+                "java.math"
+        );
         converter.setClassMapper(classMapper);
         return converter;
     }

@@ -9,5 +9,6 @@ public enum StareFurnizor {
     Aprobat,
     Conditionat,
     Suspendat,
-    Blocat
+    Blocat,
+    Calificat
 }

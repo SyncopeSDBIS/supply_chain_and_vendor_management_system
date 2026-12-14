@@ -17,11 +17,12 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-@org.springframework.test.context.TestPropertySource(properties = {
+@TestPropertySource(properties = {
     "security.allow-anonymous-fallback=true",
     "security.mock-headers.enabled=true"
 })
@@ -48,7 +49,7 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/facturi - inregistrare factura furnizor (I1)")
+    @DisplayName("POST /api/facturi - supplier invoice registration (I1)")
     void testInregistreazaFactura() throws Exception {
         mockMvc.perform(post("/api/facturi")
                 .param("serie", "FACT")
@@ -68,11 +69,11 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/facturi/{id}/reconciliere fara NIR returneaza 409 Conflict (Figura 27)")
+    @DisplayName("POST /api/facturi/{id}/reconciliere returns 404 Not Found for non-existent invoice via GlobalExceptionHandler")
     void testReconciliereLipsaNIR() throws Exception {
         UUID nonExistentFactura = UUID.randomUUID();
         mockMvc.perform(post("/api/facturi/" + nonExistentFactura + "/reconciliere"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isNotFound());
     }
 
     @Test
@@ -83,7 +84,7 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/ordine-plata/webhook-banca - lipsa semnatura Stripe este respinsa cu 400 Bad Request")
+    @DisplayName("POST /api/ordine-plata/webhook-banca - missing Stripe signature rejected with 400 Bad Request")
     void testWebhookBancaLipsaSemnatura() throws Exception {
         mockMvc.perform(post("/api/ordine-plata/webhook-banca")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -93,7 +94,7 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/ordine-plata/webhook-banca - semnatura Stripe invalida este respinsa cu 400 Bad Request")
+    @DisplayName("POST /api/ordine-plata/webhook-banca - invalid Stripe signature rejected with 400 Bad Request")
     void testWebhookBancaSemnaturaInvalida() throws Exception {
         String payload = "{\"id\":\"evt_test_123\",\"type\":\"payment_intent.succeeded\",\"data\":{\"object\":{\"metadata\":{\"idOrdin\":\"" + UUID.randomUUID() + "\"}}}}";
         mockMvc.perform(post("/api/ordine-plata/webhook-banca")
@@ -105,7 +106,7 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/ordine-plata/webhook-banca - semnatura valida si idOrdin inexistent ajunge in service (400 Ordin inexistent)")
+    @DisplayName("POST /api/ordine-plata/webhook-banca - valid signature and non-existent order reaches service (400 Order not found)")
     void testWebhookBancaSemnaturaValidaSucces() throws Exception {
         UUID ordinId = UUID.randomUUID();
         String payload = "{\"id\":\"evt_test_success_1\",\"object\":\"event\",\"type\":\"payment_intent.succeeded\",\"data\":{\"object\":{\"id\":\"pi_test_1\",\"object\":\"payment_intent\",\"metadata\":{\"idOrdin\":\"" + ordinId + "\"}}}}";
@@ -119,7 +120,7 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/plati/webhook-banca - semnatura valida si plata respinsa ajunge in service")
+    @DisplayName("POST /api/plati/webhook-banca - valid signature and rejected payment reaches service")
     void testWebhookBancaSemnaturaValidaEsec() throws Exception {
         UUID ordinId = UUID.randomUUID();
         String payload = "{\"id\":\"evt_test_fail_1\",\"object\":\"event\",\"type\":\"payment_intent.payment_failed\",\"data\":{\"object\":{\"id\":\"pi_test_2\",\"object\":\"payment_intent\",\"metadata\":{\"idOrdin\":\"" + ordinId + "\"}}}}";
@@ -141,7 +142,7 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("GET /api/nir - listare note intrare receptie")
+    @DisplayName("GET /api/nir - goods receipt notes listing")
     void testListeazaNIR() throws Exception {
         mockMvc.perform(get("/api/nir"))
             .andExpect(status().isOk())
@@ -149,7 +150,7 @@ public class FacturaCtrlRestTest {
     }
 
     @Test
-    @DisplayName("GET /api/ordine-plata - listare ordine de plata")
+    @DisplayName("GET /api/ordine-plata - payment orders listing")
     void testListeazaOrdinePlata() throws Exception {
         mockMvc.perform(get("/api/ordine-plata"))
             .andExpect(status().isOk())

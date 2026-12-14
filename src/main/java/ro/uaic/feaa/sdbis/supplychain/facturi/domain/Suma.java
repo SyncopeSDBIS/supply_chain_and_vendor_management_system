@@ -22,8 +22,10 @@ public final class Suma implements Serializable {
         if (valoare == null || valoare.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Suma cannot be null or negative");
         }
-        this.valoare = valoare.setScale(2, RoundingMode.HALF_UP);
-        this.moneda = Objects.requireNonNull(moneda, "moneda cannot be null");
+        Objects.requireNonNull(moneda, "moneda cannot be null");
+        int scale = Math.max(0, moneda.getDefaultFractionDigits());
+        this.valoare = valoare.setScale(scale, RoundingMode.HALF_UP);
+        this.moneda = moneda;
     }
 
     public static Suma of(BigDecimal valoare, String currencyCode) {

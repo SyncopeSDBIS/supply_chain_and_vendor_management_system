@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Published Language DTO pentru metricile OTIF si conformitate pret (Figura 14).
+ * Published Language DTO for OTIF and price compliance metrics (Figure 14).
  */
 @XmlRootElement(name = "performantaLivrari")
 @XmlAccessorType(XmlAccessType.FIELD)

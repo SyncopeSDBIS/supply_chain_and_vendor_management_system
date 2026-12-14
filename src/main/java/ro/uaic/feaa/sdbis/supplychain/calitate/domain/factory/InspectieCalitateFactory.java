@@ -13,7 +13,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.exception.DomainValidationException
 import java.util.UUID;
 
 /**
- * Aggregate Factory pentru InspectieCalitate (Sprint 2 - ADR-003).
+ * Aggregate Factory for InspectieCalitate (Sprint 2 - ADR-003).
  * Garanteaza initializarea consistenta a agregatului in starea initiala Programata.
  */
 @DomainFactory

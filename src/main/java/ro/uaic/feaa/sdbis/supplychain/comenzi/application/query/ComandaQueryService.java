@@ -1,7 +1,9 @@
 package ro.uaic.feaa.sdbis.supplychain.comenzi.application.query;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ro.uaic.feaa.sdbis.supplychain.calitate.api.ICalitateModuleApi;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaAprovizionare;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.ComandaRepo;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.Lot;
@@ -10,6 +12,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdLot;
 import ro.uaic.feaa.sdbis.supplychain.shared.Perioada;
+import ro.uaic.feaa.sdbis.supplychain.shared.dto.PagedResponse;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.QueryService;
 
 import java.math.BigDecimal;
@@ -22,15 +25,25 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * CQRS Query Service for the Procurement Order Management Bounded Context.
+ * <p>
+ * Implements read-only queries, paginated order retrieval with two-step fetching
+ * to avoid N+1 queries, and delivery performance views.
+ * </p>
+ */
 @Service
 @Transactional(readOnly = true)
 @QueryService
 public class ComandaQueryService {
 
     private final ComandaRepo comandaRepo;
+    private final Optional<ICalitateModuleApi> calitateModuleApi;
 
-    public ComandaQueryService(ComandaRepo comandaRepo) {
+    @Autowired
+    public ComandaQueryService(ComandaRepo comandaRepo, Optional<ICalitateModuleApi> calitateModuleApi) {
         this.comandaRepo = comandaRepo;
+        this.calitateModuleApi = calitateModuleApi;
     }
 
     public List<DashboardLivrariView> obtineDashboardLivrari(UUID furnizorId) {
@@ -39,7 +52,7 @@ public class ComandaQueryService {
 
     public List<DashboardLivrariView> obtineDashboardLivrari(UUID furnizorId, int page, int size) {
         IdFurnizor fId = furnizorId != null ? IdFurnizor.of(furnizorId) : null;
-        // FIX JPA-02: Paginare optimizata cu two-step fetch pentru a preveni Heap Exhaustion
+        // FIX JPA-02: Optimized pagination with two-step fetch to prevent Heap Exhaustion
         List<ComandaAprovizionare> comenzi = comandaRepo.findComenzi(fId, null, page, size);
         List<DashboardLivrariView> views = new ArrayList<>(comenzi.size());
 
@@ -114,14 +127,15 @@ public class ComandaQueryService {
 
     public IndicatoriOTIFFurnizorView calculeazaIndicatoriOTIF(IdFurnizor furnizorId, Perioada perioada) {
         List<ComandaAprovizionare> comenzi = comandaRepo.findAllWithLiniiAndLoturi(furnizorId);
-        int total = 0;
+        List<ComandaAprovizionare> comenziInPerioada = comenzi.stream()
+                .filter(c -> perioada == null
+                        || (!c.getDataComanda().isBefore(perioada.getDataInceput())
+                        && !c.getDataComanda().isAfter(perioada.getDataFinalizare())))
+                .toList();
+        int total = comenziInPerioada.size();
         int otifCount = 0;
 
-        for (ComandaAprovizionare c : comenzi) {
-            if (perioada != null && (c.getDataComanda().isBefore(perioada.getDataInceput()) || c.getDataComanda().isAfter(perioada.getDataFinalizare()))) {
-                continue;
-            }
-            total++;
+        for (ComandaAprovizionare c : comenziInPerioada) {
             boolean livratLaTimp = c.getDataLivrarePromisa() == null || !c.getDataLivrarePromisa().isAfter(c.getDataLivrareCeruta());
             if (c.esteAcoperitaIntegral() && livratLaTimp) {
                 otifCount++;
@@ -133,12 +147,13 @@ public class ComandaQueryService {
 
         double avgLeadTime = comenzi.stream()
             .filter(c -> c.getDataComanda() != null && c.getDataLivrarePromisa() != null)
-            .mapToLong(c -> java.time.temporal.ChronoUnit.DAYS.between(c.getDataComanda(), c.getDataLivrarePromisa()))
+            .mapToLong(c -> ChronoUnit.DAYS.between(c.getDataComanda(), c.getDataLivrarePromisa()))
             .filter(d -> d > 0)
             .average()
             .orElse(0.0);
         BigDecimal leadTimeMediu = BigDecimal.valueOf(avgLeadTime).setScale(1, RoundingMode.HALF_UP);
-        BigDecimal pretConformitate = BigDecimal.valueOf(100.0);
+        BigDecimal pretConformitate = ro.uaic.feaa.sdbis.supplychain.comenzi.domain.PretConformitateCalculator
+                .calculeazaConformitatePret(comenzi, comenziInPerioada);
 
         return new IndicatoriOTIFFurnizorView(
             furnizorId.getValue(),
@@ -161,6 +176,11 @@ public class ComandaQueryService {
         return comenzi.stream()
             .map(c -> {
                 BigDecimal totalValoare = c.calculeazaTotal();
+                String moneda = c.getLinii().stream()
+                    .filter(l -> l.getPretUnitar() != null && l.getPretUnitar().getMoneda() != null)
+                    .map(l -> l.getPretUnitar().getMoneda().getCurrencyCode())
+                    .findFirst()
+                    .orElse("RON");
                 return new ComandaListItemView(
                     c.getId().getValue(),
                     c.getNumarComanda(),
@@ -173,14 +193,28 @@ public class ComandaQueryService {
                     c.getStareComanda(),
                     c.getLinii().size(),
                     c.getLoturi().size(),
-                    totalValoare
+                    totalValoare,
+                    moneda
                 );
             })
             .collect(Collectors.toList());
     }
 
+    public PagedResponse<ComandaListItemView> listeazaComenziPaged(UUID furnizorId, String stare, int page, int size) {
+        List<ComandaListItemView> items = listeazaComenzi(furnizorId, stare, page, size);
+        StareComanda stareEnum = null;
+        if (stare != null && !stare.isBlank()) {
+            try {
+                stareEnum = StareComanda.valueOf(stare.trim());
+            } catch (IllegalArgumentException ignored) {}
+        }
+        IdFurnizor fId = furnizorId != null ? IdFurnizor.of(furnizorId) : null;
+        long total = comandaRepo.countComenzi(fId, stareEnum);
+        return PagedResponse.of(items, page, size, total);
+    }
+
     public Optional<ComandaDetaliiView> obtineDetaliiComanda(IdComanda id) {
-        return comandaRepo.findById(id).map(c -> {
+        return comandaRepo.findByIdWithDetails(id).map(c -> {
             var linii = c.getLinii().stream()
                 .map(l -> new ComandaDetaliiView.LinieDetaliiItemView(
                     l.getMaterial().getCod(),
@@ -214,10 +248,26 @@ public class ComandaQueryService {
                 ))
                 .toList();
 
+            String furnizorDenumire = null;
+            String furnizorLocalitate = null;
+            if (calitateModuleApi.isPresent() && c.getFurnizorId() != null) {
+                try {
+                    var fOpt = calitateModuleApi.get().obtineDetaliiFurnizor(c.getFurnizorId().getValue());
+                    if (fOpt.isPresent()) {
+                        furnizorDenumire = fOpt.get().denumire();
+                        furnizorLocalitate = fOpt.get().localitate();
+                    }
+                } catch (Exception ignored) {
+                    // Fail-safe: do not fail order retrieval if external module throws
+                }
+            }
+
             return new ComandaDetaliiView(
                 c.getId().getValue(),
                 c.getNumarComanda(),
                 c.getFurnizorId().getValue(),
+                furnizorDenumire,
+                furnizorLocalitate,
                 c.getCumparatorId(),
                 c.getDataComanda(),
                 c.getDataLivrareCeruta(),

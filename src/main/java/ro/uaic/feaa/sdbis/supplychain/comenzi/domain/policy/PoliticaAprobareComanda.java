@@ -7,9 +7,9 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * Politica de business pentru stabilirea pragurilor si nivelelor de aprobare a comenzilor de aprovizionare.
- * Conform regulilor de business (Other Business Rules - ADR-003 / Project_OOAD):
- * - Sub 10,000 RON: Responsabil Achizitii (aprobare operationala)
+ * Business policy establishing approval thresholds and levels for procurement orders.
+ * Per business rules (Other Business Rules - ADR-003 / Project_OOAD):
+ * - Under 10,000 RON: Purchasing Officer (operational approval)
  * - 10,000 - 50,000 RON: Manager Departament
  * - Peste 50,000 RON: Director General / Consiliu
  */

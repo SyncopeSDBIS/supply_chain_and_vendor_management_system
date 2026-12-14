@@ -20,8 +20,8 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * Dispatcher Enterprise Notificari si Alerte (Generic Subdomain - Context Map Figura 1).
- * Implementeaza canalul decuplat de alerte de business cu registru in memorie,
- * suport pentru canale externe prin NotificationChannel SPI si audit complet al notificarilor.
+ * Implements decoupled business alert channel with in-memory registry,
+ * support for external channels via NotificationChannel SPI and complete notification audit trail.
  */
 @Service
 @UtilityService
@@ -145,7 +145,7 @@ public class NotificariDispatcherService {
             try {
                 channel.send(record);
             } catch (Exception ex) {
-                log.error("[Notification Channel Failed] Eroare la trimiterea alertei {} prin canalul {}: {}",
+                log.error("[Notification Channel Failed] Error sending alert {} through channel {}: {}",
                         tipAlerta, channel.getClass().getSimpleName(), ex.getMessage());
             }
         }

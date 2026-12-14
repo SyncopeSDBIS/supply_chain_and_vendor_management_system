@@ -18,7 +18,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.WorkflowService;
 import java.util.UUID;
 
 /**
- * Contract pentru Serviciul de Workflow Operațional Facturare & Plati (Sprint 2 - ADR-003).
+ * Contract for Invoicing & Payment Operational Workflow Service (Sprint 2 - ADR-003).
  */
 @WorkflowService
 public interface IFacturaWorkflowService {

@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.UUID;
 
 /**
  * Factory in Application Layer responsabila de asamblarea comenzilor de domeniu din DTO-urile de prezentare/REST.
@@ -25,7 +26,7 @@ public final class ComandaCommandFactory {
         return fromRequest(req, req.getCumparatorId());
     }
 
-    public static CreeazaComandaCommand fromRequest(CreeazaComandaRequest req, java.util.UUID cumparatorId) {
+    public static CreeazaComandaCommand fromRequest(CreeazaComandaRequest req, UUID cumparatorId) {
         List<LinieComanda> linii = req.getLinii() != null
                 ? req.getLinii().stream()
                 .map(l -> new LinieComanda(

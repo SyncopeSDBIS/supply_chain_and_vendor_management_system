@@ -7,7 +7,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 
 /**
- * Entity View Computation: Proiectie sumarizata pentru comanda de aprovizionare (Sprint 2 - ADR-003).
+ * Entity View Computation: Summarized projection for procurement order (Sprint 2 - ADR-003).
  */
 @ValueObject
 public record ComandaSummaryView(

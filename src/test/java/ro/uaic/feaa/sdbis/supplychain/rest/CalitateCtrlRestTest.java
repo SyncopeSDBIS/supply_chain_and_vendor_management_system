@@ -10,11 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-@org.springframework.test.context.TestPropertySource(properties = {
+@TestPropertySource(properties = {
     "security.allow-anonymous-fallback=true",
     "security.mock-headers.enabled=true"
 })
@@ -25,7 +26,7 @@ public class CalitateCtrlRestTest {
     private MockMvc mockMvc;
 
     @Test
-    @DisplayName("POST /api/furnizori - inregistrare furnizor candidat")
+    @DisplayName("POST /api/furnizori - candidate supplier registration")
     void testInregistreazaFurnizor() throws Exception {
         mockMvc.perform(post("/api/furnizori")
                 .param("codFiscal", "RO" + System.currentTimeMillis())
@@ -38,7 +39,7 @@ public class CalitateCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/inspectori - creare inspector calitate")
+    @DisplayName("POST /api/inspectori - create quality inspector")
     void testCreeazaInspector() throws Exception {
         mockMvc.perform(post("/api/inspectori")
                 .param("firstName", "Ion")
@@ -48,7 +49,7 @@ public class CalitateCtrlRestTest {
     }
 
     @Test
-    @DisplayName("POST /api/furnizori - validare esueaza cand codul fiscal lipseste")
+    @DisplayName("POST /api/furnizori - validation fails when tax code is missing")
     void testInregistreazaFurnizorValidareEsueaza() throws Exception {
         mockMvc.perform(post("/api/furnizori")
                 .param("codFiscal", "")
@@ -57,14 +58,14 @@ public class CalitateCtrlRestTest {
     }
 
     @Test
-    @DisplayName("GET /api/furnizori/rapoarte/monitorizare - monitorizare furnizori (Q9)")
+    @DisplayName("GET /api/furnizori/rapoarte/monitorizare - supplier monitoring report (Q9)")
     void testMonitorizareFurnizori() throws Exception {
         mockMvc.perform(get("/api/furnizori/rapoarte/monitorizare"))
             .andExpect(status().isOk());
     }
 
     @Test
-    @DisplayName("GET /api/furnizori - listare paginata a furnizorilor")
+    @DisplayName("GET /api/furnizori - paginated supplier listing")
     void testListeazaFurnizori() throws Exception {
         mockMvc.perform(get("/api/furnizori?page=0&size=10"))
             .andExpect(status().isOk())
@@ -72,7 +73,7 @@ public class CalitateCtrlRestTest {
     }
 
     @Test
-    @DisplayName("GET /api/inspectori - listare inspectori calitate")
+    @DisplayName("GET /api/inspectori - quality inspector listing")
     void testListeazaInspectori() throws Exception {
         mockMvc.perform(get("/api/inspectori"))
             .andExpect(status().isOk())
@@ -80,7 +81,7 @@ public class CalitateCtrlRestTest {
     }
 
     @Test
-    @DisplayName("GET /api/inspectii - listare inspectii calitate")
+    @DisplayName("GET /api/inspectii - quality inspection listing")
     void testListeazaInspectii() throws Exception {
         mockMvc.perform(get("/api/inspectii"))
             .andExpect(status().isOk())

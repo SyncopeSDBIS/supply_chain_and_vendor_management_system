@@ -5,7 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Request payload structurat pentru inregistrarea expedierii (POST /api/comenzi/{id}/expedieri).
+ * Structured request payload for recording shipment (POST /api/comenzi/{id}/expedieri).
  */
 public record InregistreazaExpediereRequest(
     @NotBlank(message = "Numele transportatorului este obligatoriu")

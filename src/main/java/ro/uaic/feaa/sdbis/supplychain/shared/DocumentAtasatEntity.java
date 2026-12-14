@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Entitate pentru stocarea documentelor fizice atasate (Facturi Scanate, NIR Semnat, Certificate Calitate).
+ * Entity for storing attached physical documents (Scanned Invoices, Signed NIR, Quality Certificates).
  */
 @Entity
 @Table(name = "shared_documente_atasate")
@@ -45,9 +45,16 @@ public class DocumentAtasatEntity implements Serializable {
     @Column(name = "data_incarcare", nullable = false)
     private Instant dataIncarcare = Instant.now();
 
+    @Column(name = "incarcat_de", length = 150)
+    private String incarcatDe;
+
     protected DocumentAtasatEntity() {}
 
     public DocumentAtasatEntity(UUID id, String tipDocument, UUID referintaId, String numeFisier, String tipContinut, byte[] continut) {
+        this(id, tipDocument, referintaId, numeFisier, tipContinut, continut, null);
+    }
+
+    public DocumentAtasatEntity(UUID id, String tipDocument, UUID referintaId, String numeFisier, String tipContinut, byte[] continut, String incarcatDe) {
         this.id = id;
         this.tipDocument = tipDocument;
         this.referintaId = referintaId;
@@ -56,6 +63,7 @@ public class DocumentAtasatEntity implements Serializable {
         this.continut = continut;
         this.dimensiuneBytes = continut != null ? continut.length : 0;
         this.dataIncarcare = Instant.now();
+        this.incarcatDe = incarcatDe;
     }
 
     public UUID getId() {
@@ -88,6 +96,10 @@ public class DocumentAtasatEntity implements Serializable {
 
     public Instant getDataIncarcare() {
         return dataIncarcare;
+    }
+
+    public String getIncarcatDe() {
+        return incarcatDe;
     }
 }
 

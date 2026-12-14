@@ -9,8 +9,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Eveniment emis cand un lot este scutit de inspectie fizica AQL
- * (ex: furnizor de clasa A cu istoric impecabil conform Figurii 1, Tabelului 1.3 si Figurii 20 din Project_OOAD.docx).
+ * Event published when a lot is exempt from physical AQL inspection
+ * (e.g., class A supplier with flawless history per Figure 1, Table 1.3, and Figure 20 from Project_OOAD.docx).
  */
 public record LotScutitDeInspectieEvent(
     UUID eventId,

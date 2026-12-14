@@ -4,7 +4,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import java.time.LocalDate;
 
 /**
- * Comanda pentru editarea unei comenzi in starea Creata (UC2).
+ * Command for editing an order in Created state (UC2).
  */
 public record EditeazaComandaCommand(
     IdComanda comandaId,

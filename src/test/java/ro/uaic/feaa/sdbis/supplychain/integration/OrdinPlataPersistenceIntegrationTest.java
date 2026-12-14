@@ -76,7 +76,7 @@ public class OrdinPlataPersistenceIntegrationTest {
     private EntityManager em;
 
     @Test
-    @DisplayName("Test Persistență Reală: referinta_bancara este salvată în DB și persistă după commit/evict")
+    @DisplayName("Real Persistence Test: referinta_bancara is persisted to DB and survives commit/evict")
     void testBankReferenceActuallyPersistedInDb() {
         IdFurnizor furnizorId = IdFurnizor.random();
         Furnizor f = new Furnizor(furnizorId, "RO" + (System.currentTimeMillis() % 10000000), "Furnizor Plati SRL",
@@ -92,7 +92,7 @@ public class OrdinPlataPersistenceIntegrationTest {
                 List.of(lf), Currency.getInstance("EUR")
         ));
 
-        // Aprobare factura conform regulilor de domeniu pentru a permite plata
+        // Approve invoice per domain rules to enable payment
         FacturaFurnizor fFact = facturaRepo.findById(facturaId).orElseThrow();
         fFact.trimiteLaVerificare();
         fFact.aproba();
@@ -102,12 +102,21 @@ public class OrdinPlataPersistenceIntegrationTest {
                 facturaId, Suma.of(5950.0, "EUR"), UUID.randomUUID()
         ));
 
-        // Transmitere la banca prin gateway
-        facturaAppService.transmiteOrdin(new TransmiteOrdinCommand(
-                ordinId, "RO49AAAA1B31007593840099", null
-        ));
+        // Transmitere la banca prin gateway cu ofiter financiar autentificat distinct
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        UUID.randomUUID().toString(), null,
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_FINANCE")))
+        );
+        try {
+            facturaAppService.transmiteOrdin(new TransmiteOrdinCommand(
+                    ordinId, "RO49AAAA1B31007593840099", null
+            ));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
 
-        // Evict L1 Hibernate Cache pentru a forta citirea directa din baza de date
+        // Evict Hibernate L1 Cache to force direct read from database
         em.flush();
         em.clear();
 
@@ -132,7 +141,7 @@ public class OrdinPlataPersistenceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Test Persistență Defecte Găsite: defecte_gasite este salvat în DB și expus în View-ul CQRS")
+    @DisplayName("Real Persistence Test for Defects Found: defecte_gasite is persisted to DB and exposed in CQRS View")
     void testInspectieDefecteGasitePersistedAndReadable() {
         IdFurnizor furnizorId = calitateAppService.inregistreazaFurnizor(
                 "RO" + (System.currentTimeMillis() % 100000000),

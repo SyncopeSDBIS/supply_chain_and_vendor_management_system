@@ -9,16 +9,19 @@ import org.springframework.stereotype.Component;
 import ro.uaic.feaa.sdbis.supplychain.shared.DomainEvent;
 import ro.uaic.feaa.sdbis.supplychain.shared.StoredDomainEvent;
 
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+
 /**
  * Enterprise AMQP Event Publisher for Transactional Outbox integration (ADR-004, AMQP-01).
  * Routes domain events to the RabbitMQ topic exchange based on event type prefix.
- * Emits CorrelationData for reliable publisher confirmations.
- * Re-throws broker exceptions when enabled to prevent premature Outbox event acknowledgment.
+ * Emits CorrelationData and synchronously awaits publisher confirms and mandatory returns.
  */
 @Component
 public class AmqpEventPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(AmqpEventPublisher.class);
+    private static final long CONFIRM_TIMEOUT_SECONDS = 3L;
 
     private final RabbitTemplate rabbitTemplate;
 
@@ -39,19 +42,7 @@ public class AmqpEventPublisher {
             return;
         }
         String routingKey = determineRoutingKey(event.eventType());
-        try {
-            if (correlationData != null) {
-                rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, routingKey, (Object) event, correlationData);
-            } else {
-                rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, routingKey, (Object) event);
-            }
-            log.info("[AMQP Outbox Dispatch] Published event {} to exchange {} with key {}",
-                    event.eventId(), RabbitMqConfig.EXCHANGE_NAME, routingKey);
-        } catch (Exception e) {
-            log.error("[AMQP Broker Failure] Failed to dispatch outbox event {} to RabbitMQ: {}",
-                    event.eventId(), e.getMessage());
-            throw new RuntimeException("Eroare la publicarea in brokerul RabbitMQ pentru evenimentul: " + event.eventId(), e);
-        }
+        publishAndConfirm(routingKey, event, event.eventId(), correlationData, "outbox");
     }
 
     public void publishDomainEvent(DomainEvent event) {
@@ -64,18 +55,38 @@ public class AmqpEventPublisher {
             return;
         }
         String routingKey = determineRoutingKey(event.getClass().getSimpleName());
+        publishAndConfirm(routingKey, event, event.eventId(), correlationData, "domain");
+    }
+
+    private void publishAndConfirm(String routingKey,
+                                   Object payload,
+                                   UUID eventId,
+                                   CorrelationData correlationData,
+                                   String kind) {
         try {
             if (correlationData != null) {
-                rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, routingKey, (Object) event, correlationData);
+                rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, routingKey, payload, correlationData);
+                CorrelationData.Confirm confirm = correlationData.getFuture().get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                if (confirm == null || !confirm.isAck()) {
+                    String reason = (confirm != null && confirm.getReason() != null) ? confirm.getReason() : "Broker NACK";
+                    throw new IllegalStateException("RabbitMQ publisher confirm NACK pentru evenimentul " + eventId + ": " + reason);
+                }
+                if (correlationData.getReturned() != null) {
+                    throw new IllegalStateException("Mesaj nerutabil returnat de broker (mandatory return) pentru evenimentul "
+                            + eventId + ": " + correlationData.getReturned().getReplyText());
+                }
             } else {
-                rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, routingKey, (Object) event);
+                rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE_NAME, routingKey, payload);
             }
-            log.info("[AMQP Direct Dispatch] Published domain event {} with key {}",
-                    event.eventId(), routingKey);
+            log.info("[AMQP {} Dispatch] Confirmed event {} to exchange {} with key {}",
+                    kind, eventId, RabbitMqConfig.EXCHANGE_NAME, routingKey);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Intrerupere la asteptarea confirmarii RabbitMQ pentru evenimentul: " + eventId, ie);
         } catch (Exception e) {
-            log.error("[AMQP Broker Failure] Failed to dispatch domain event {} to RabbitMQ: {}",
-                    event.eventId(), e.getMessage());
-            throw new RuntimeException("Eroare la publicarea in brokerul RabbitMQ pentru evenimentul de domeniu: " + event.eventId(), e);
+            log.error("[AMQP Broker Failure] Failed to dispatch {} event {} to RabbitMQ: {}",
+                    kind, eventId, e.getMessage());
+            throw new RuntimeException("Eroare la publicarea in brokerul RabbitMQ pentru evenimentul: " + eventId, e);
         }
     }
 

@@ -23,9 +23,11 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import jakarta.xml.bind.annotation.XmlTransient;
 
 /**
- * Entitate componenta normalizata (1NF) a agregatului ComandaAprovizionare.
+ * Normalized (1NF) component entity of ComandaAprovizionare aggregate.
  * Asociaza loturile livrate prin intermediul tabelei normalizate comenzi_expedieri_loturi.
  */
 @DomainEntity
@@ -34,11 +36,17 @@ import java.util.UUID;
 public class Expediere implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    @jakarta.persistence.Version
+    @Column(name = "version")
+    private Long version = 0L;
+
 
     @Id
     @Column(name = "id", nullable = false)
     private UUID id = UUID.randomUUID();
 
+    @JsonBackReference("comanda-expedieri")
+    @XmlTransient
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "comanda_id")
     private ComandaAprovizionare comanda;
@@ -118,6 +126,10 @@ public class Expediere implements Serializable {
 
     public Set<IdLot> getLoturi() {
         return Collections.unmodifiableSet(loturi);
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     @Override

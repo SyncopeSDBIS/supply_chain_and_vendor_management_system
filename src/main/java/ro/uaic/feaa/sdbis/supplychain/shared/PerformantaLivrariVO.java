@@ -6,8 +6,8 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * Value Object reprezentand performanta de livrare a unui furnizor intr-o perioada (OTIF si pret).
- * Decuplat in shared pentru a permite Inversion of Control intre Calitate si Comenzi.
+ * Value Object representing supplier delivery performance over a period (OTIF and price).
+ * Decoupled into shared package to enable Inversion of Control between Calitate and Comenzi.
  */
 @ValueObject
 public record PerformantaLivrariVO(

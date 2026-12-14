@@ -4,21 +4,25 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.shared.AuditLogArchiveEntry;
 import ro.uaic.feaa.sdbis.supplychain.shared.AuditLogEntry;
+import ro.uaic.feaa.sdbis.supplychain.shared.AuditLogRepository;
 import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.UtilityService;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Serviciu pentru jurnalizarea imutabila (append-only) a actiunilor de securitate si financiare (GDPR / NIS2),
+ * Service for immutable (append-only) logging of security and financial actions (GDPR / NIS2),
  * trasabilitatea schimbarilor operationale si mentenanta prin arhivare periodica in cold-storage (OPS-01).
  */
 @Service
@@ -29,6 +33,12 @@ public class JurnalAuditService implements IJurnalAudit {
 
     @PersistenceContext
     private EntityManager em;
+
+    private final AuditLogRepository auditRepo;
+
+    public JurnalAuditService(AuditLogRepository auditRepo) {
+        this.auditRepo = auditRepo;
+    }
 
     @Override
     @Async("auditTaskExecutor")
@@ -84,5 +94,20 @@ public class JurnalAuditService implements IJurnalAudit {
         em.flush();
         log.info("[Retention Audit Archival] Transferat batch de {} inregistrari in shared_audit_log_archive.", vechi.size());
         return vechi.size();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AuditLogEntry> interogheazaAudit(String filter, Pageable pageable) {
+        if (filter != null && !filter.isBlank()) {
+            return auditRepo.findByReferinta(filter, pageable);
+        }
+        return auditRepo.findAllByOrderByTimestampDesc(pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AuditLogEntry> obtineAuditEntry(UUID id) {
+        return auditRepo.findById(id);
     }
 }

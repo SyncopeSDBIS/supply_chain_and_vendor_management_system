@@ -19,6 +19,10 @@ import java.time.LocalDate;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import ro.uaic.feaa.sdbis.supplychain.calitate.infrastructure.persistence.SpringDataFurnizorRepository;
+import ro.uaic.feaa.sdbis.supplychain.comenzi.infrastructure.persistence.SpringDataComandaRepository;
+import ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure.persistence.SpringDataFacturaRepository;
+import ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure.persistence.SpringDataNIRRepository;
 
 @SpringBootTest
 @DisplayName("Integration Tests: Validare Criminalistică Remedieri Persistență (Remediation Tasks 1-7)")
@@ -49,16 +53,16 @@ public class PersistenceRemediationIntegrationTest {
     private DocumentStorageService documentStorageService;
 
     @Autowired
-    private ro.uaic.feaa.sdbis.supplychain.comenzi.infrastructure.persistence.SpringDataComandaRepository springDataComandaRepo;
+    private SpringDataComandaRepository springDataComandaRepo;
 
     @Autowired
-    private ro.uaic.feaa.sdbis.supplychain.calitate.infrastructure.persistence.SpringDataFurnizorRepository springDataFurnizorRepo;
+    private SpringDataFurnizorRepository springDataFurnizorRepo;
 
     @Autowired
-    private ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure.persistence.SpringDataFacturaRepository springDataFacturaRepo;
+    private SpringDataFacturaRepository springDataFacturaRepo;
 
     @Autowired
-    private ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure.persistence.SpringDataNIRRepository springDataNirRepo;
+    private SpringDataNIRRepository springDataNirRepo;
 
     @Test
     @Transactional
@@ -83,7 +87,7 @@ public class PersistenceRemediationIntegrationTest {
 
         em.flush();
 
-        // 2. Apel timeout comenzi: trebuie sa proceseze DOAR comanda veche
+        // 2. Order timeout call: must process ONLY the expired order
         int timedOut = comenziFacade.proceseazaTimeoutConfirmareComenzi();
         assertTrue(timedOut >= 1, "Comanda veche nesolutionata trebuie detectata de query-ul indexat");
 
@@ -115,9 +119,9 @@ public class PersistenceRemediationIntegrationTest {
     }
 
     @Test
-    @DisplayName("Task #2: Absența UnexpectedRollbackException în procesarea batch Calitate")
+    @DisplayName("Task #2: Absence of UnexpectedRollbackException in Quality batch processing")
     void testNoUnexpectedRollbackInCalitateBatch() {
-        // Rularea batch-ului de calcul automat nu trebuie sa arunce UnexpectedRollbackException
+        // Execution of automated computation batch must not throw UnexpectedRollbackException
         assertDoesNotThrow(() -> {
             int procesate = calitateFacade.proceseazaCalculScorecardLunarAutomat();
             assertTrue(procesate >= 0);
@@ -126,7 +130,7 @@ public class PersistenceRemediationIntegrationTest {
 
     @Test
     @Transactional
-    @DisplayName("Task #3: Document Storage - Metadatele sunt citite prin proiectie fără încărcarea BLOB-ului")
+    @DisplayName("Task #3: Document Storage - Metadata read via projection without BLOB loading")
     void testDocumentStorageMetadataProjection() {
         UUID refId = UUID.randomUUID();
         byte[] payload = "CONTINUT_DOCUMENT_SCANAT_TEST_BLOB_BYTEA".getBytes();
@@ -194,7 +198,7 @@ public class PersistenceRemediationIntegrationTest {
 
         assertFalse(em.contains(f), "Entitatea f este acum detasata dupa clear()");
 
-        // Apel save() pe entitate detasata
+        // save() call on detached entity
         Furnizor managed = furnizorRepo.save(f);
         assertNotNull(managed);
         assertTrue(em.contains(managed), "save() trebuie sa returneze instanta gestionata (managed) returnata de merge()");

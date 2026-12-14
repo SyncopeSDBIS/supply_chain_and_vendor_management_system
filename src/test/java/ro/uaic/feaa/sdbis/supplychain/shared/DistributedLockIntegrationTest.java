@@ -18,22 +18,22 @@ public class DistributedLockIntegrationTest {
     private DistributedLockService lockService;
 
     @Test
-    @DisplayName("Lock: Primul nod obtine lock-ul, iar al doilea apel concurent este respins")
+    @DisplayName("Lock: First node acquires lock, concurrent second request rejected")
     void testDistributedLockingMutualExclusion() {
         String lockKey = "job-calcul-scorecard-test";
 
-        // 1. Primul nod cere lock pentru 1 minut
+        // 1. First node requests lock for 1 minute
         boolean acquired = lockService.tryLock(lockKey, Duration.ofMinutes(1));
         assertTrue(acquired, "Primul apel trebuie sa obtina lock-ul cu succes");
 
-        // 2. Al doilea apel pe aceeasi cheie trebuie sa fie respins (mutuala excluziune)
+        // 2. Second call on the same key must be rejected (mutual exclusion)
         boolean secondAttempt = lockService.tryLock(lockKey, Duration.ofMinutes(1));
         assertFalse(secondAttempt, "Al doilea apel concurent trebuie respins pentru a evita dubla executie");
 
         // 3. Eliberare lock
         lockService.releaseLock(lockKey);
 
-        // 4. Dupa eliberare, lock-ul poate fi obtinut din nou
+        // 4. After release, lock can be acquired again
         boolean reacquired = lockService.tryLock(lockKey, Duration.ofMinutes(1));
         assertTrue(reacquired, "Dupa eliberare lock-ul trebuie sa fie din nou disponibil");
 

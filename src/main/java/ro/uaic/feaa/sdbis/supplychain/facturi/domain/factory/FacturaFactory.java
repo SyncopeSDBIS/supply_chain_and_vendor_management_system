@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Aggregate Factory pentru FacturaFurnizor (Sprint 2 - ADR-003).
+ * Aggregate Factory for FacturaFurnizor (Sprint 2 - ADR-003).
  * Garanteaza initializarea consistenta a facturii in starea initiala Inregistrata
  * si calculul invariant al valorilor de linie.
  */

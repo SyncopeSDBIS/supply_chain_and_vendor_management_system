@@ -21,8 +21,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Aggregate Root pentru Ordinul de Plata (Figura 21 si 4.4).
- * Constructorul este exclusiv package-private (~): poate fi instantiat doar de FacturaFurnizor.creeazaOrdinPlata().
+ * Aggregate Root for Payment Order (Figures 21 and 4.4).
+ * Constructor is exclusively package-private (~): can only be instantiated by FacturaFurnizor.creeazaOrdinPlata().
  */
 @AggregateRoot
 @Entity
@@ -130,8 +130,13 @@ public class OrdinPlata implements Serializable {
                         " depaseste pragul de autorizare si necesita aprobare financiara prealabila inainte de transmitere. Stare: " + stareOrdin);
             }
         }
-        if (this.stareOrdin != StareOrdinPlata.Aprobat && this.stareOrdin != StareOrdinPlata.Creat) {
-            throw new IllegalStateException("Doar un ordin aprobat sau creat sub prag poate fi transmis la banca. Stare: " + stareOrdin);
+        if (this.stareOrdin != StareOrdinPlata.Aprobat
+                && this.stareOrdin != StareOrdinPlata.Creat
+                && this.stareOrdin != StareOrdinPlata.RespinsDeBanca) {
+            throw new IllegalStateException("Doar un ordin aprobat, creat sub prag sau respins pentru retransmitere poate fi transmis la banca. Stare: " + stareOrdin);
+        }
+        if (this.stareOrdin == StareOrdinPlata.RespinsDeBanca) {
+            this.motivRespingere = null;
         }
         this.stareOrdin = StareOrdinPlata.TransmisLaBanca;
     }

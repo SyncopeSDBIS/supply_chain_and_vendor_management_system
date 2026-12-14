@@ -9,19 +9,19 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainValidationService;
 import java.math.BigDecimal;
 
 /**
- * Contract pentru Serviciul de Validare a Domeniului Facturare & Reconciliere (ADR-003).
+ * Contract for Invoicing & Reconciliation Domain Validation Service (ADR-003).
  * Respecta izolarea stricta a Bounded Context-ului facturi (ADR-011).
  */
 @DomainValidationService
 public interface IFacturaValidationService {
 
     /**
-     * Valideaza datele de baza la inregistrarea unei facturi de la furnizor.
+     * Validates basic data upon supplier invoice registration.
      */
     void valideazaFacturaInregistrare(FacturaFurnizor factura);
 
     /**
-     * Valideaza reconcilierea 3-Way Match (Comanda vs NIR vs Factura) conform tolerantei stabilite.
+     * Validates 3-Way Match reconciliation (Order vs NIR vs Invoice) per configured tolerance.
      */
     void valideaza3WayMatch(FacturaFurnizor factura, NIR nir, ComandaSummaryVO comanda, double tolerantaProcentualaMax);
 

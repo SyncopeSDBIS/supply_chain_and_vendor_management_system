@@ -17,9 +17,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Implementare JPA/JDBC pentru Distributed Locks ce previne rularea concurenta a scheduler-elor
+ * JPA/JDBC Distributed Lock implementation preventing concurrent scheduler execution
  * in medii distribuite / multi-container (Docker Swarm, Kubernetes).
- * Foloseste JdbcTemplate pentru operatiuni de inserare atomica prevenind marcarea rollback-only in EntityManager.
+ * Uses JdbcTemplate for atomic inserts preventing rollback-only marking on EntityManager.
  */
 @Service
 public class DistributedLockJpaService implements DistributedLockService {
@@ -40,7 +40,7 @@ public class DistributedLockJpaService implements DistributedLockService {
         Instant lockedUntil = now.plus(duration);
 
         try {
-            // 1. Incearca sa reinnoiasca lock-ul daca a expirat
+            // 1. Attempts to renew lock if expired
             int updated = em.createQuery(
                     "UPDATE DistributedLockEntity l SET l.lockedUntil = :newUntil, l.lockedBy = :nodeId " +
                     "WHERE l.lockName = :lockName AND l.lockedUntil < :now"
@@ -52,11 +52,11 @@ public class DistributedLockJpaService implements DistributedLockService {
             .executeUpdate();
 
             if (updated > 0) {
-                log.debug("[DistributedLock] Lock '{}' reinnoit cu succes de nodul {}", lockName, nodeId);
+                log.debug("[DistributedLock] Lock '{}' successfully renewed by node {}", lockName, nodeId);
                 return true;
             }
 
-            // 2. FIX CONC-03: Inserare atomica sigura via JdbcTemplate pentru a evita Rollback-Only pe EntityManager
+            // 2. FIX CONC-03: Safe atomic insert via JdbcTemplate to avoid Rollback-Only on EntityManager
             if (jdbcTemplate != null) {
                 try {
                     int inserted = jdbcTemplate.update(
@@ -66,11 +66,11 @@ public class DistributedLockJpaService implements DistributedLockService {
                             nodeId
                     );
                     if (inserted > 0) {
-                        log.debug("[DistributedLock] Lock '{}' creat si ocupat atomic de nodul {}", lockName, nodeId);
+                        log.debug("[DistributedLock] Lock '{}' atomically created and acquired by node {}", lockName, nodeId);
                         return true;
                     }
                 } catch (DataIntegrityViolationException ex) {
-                    log.debug("[DistributedLock] Lock-ul '{}' este ocupat in prezent de alt nod (conflict concurent)", lockName);
+                    log.debug("[DistributedLock] Lock '{}' is currently held by another node (concurrent conflict)", lockName);
                     return false;
                 }
             } else {
@@ -85,12 +85,12 @@ public class DistributedLockJpaService implements DistributedLockService {
                 .executeUpdate();
 
                 if (inserted > 0) {
-                    log.debug("[DistributedLock] Lock '{}' creat si ocupat atomic de nodul {}", lockName, nodeId);
+                    log.debug("[DistributedLock] Lock '{}' atomically created and acquired by node {}", lockName, nodeId);
                     return true;
                 }
             }
 
-            log.debug("[DistributedLock] Lock-ul '{}' este ocupat in prezent de alt nod", lockName);
+            log.debug("[DistributedLock] Lock '{}' is currently held by another node", lockName);
             return false;
         } catch (Exception ex) {
             log.debug("[DistributedLock] Nu s-a putut obtine lock-ul '{}': {}", lockName, ex.getMessage());
@@ -121,7 +121,7 @@ public class DistributedLockJpaService implements DistributedLockService {
             }
             log.debug("[DistributedLock] Lock '{}' eliberat de {}", lockName, nodeId);
         } catch (Exception e) {
-            log.warn("[DistributedLock] Eroare la eliberarea lock-ului '{}': {}", lockName, e.getMessage());
+            log.warn("[DistributedLock] Error releasing lock '{}': {}", lockName, e.getMessage());
         }
     }
 }

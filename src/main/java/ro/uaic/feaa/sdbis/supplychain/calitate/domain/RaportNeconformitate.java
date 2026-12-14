@@ -63,10 +63,10 @@ public class RaportNeconformitate implements Serializable {
     private StareNCR stareNCR;
 
     @Column(name = "created_at")
-    private java.time.Instant createdAt = java.time.Instant.now();
+    private Instant createdAt = Instant.now();
 
     @Column(name = "updated_at")
-    private java.time.Instant updatedAt = java.time.Instant.now();
+    private Instant updatedAt = Instant.now();
 
     @Version
     @Column(name = "version", nullable = false)
@@ -74,13 +74,13 @@ public class RaportNeconformitate implements Serializable {
 
     @PrePersist
     protected void onPrePersist() {
-        if (createdAt == null) createdAt = java.time.Instant.now();
-        updatedAt = java.time.Instant.now();
+        if (createdAt == null) createdAt = Instant.now();
+        updatedAt = Instant.now();
     }
 
     @PreUpdate
     protected void onPreUpdate() {
-        updatedAt = java.time.Instant.now();
+        updatedAt = Instant.now();
     }
 
     protected RaportNeconformitate() {}
@@ -94,19 +94,47 @@ public class RaportNeconformitate implements Serializable {
     }
 
     public void analizeazaCauza(String cauza) {
-        if (this.stareNCR != StareNCR.Deschis) {
-            throw new IllegalStateException("Tranzitie invalida: analizeazaCauza este permisa doar din starea Deschis. Stare curenta: " + stareNCR);
+        if (this.stareNCR != StareNCR.Deschis
+                && this.stareNCR != StareNCR.InAnalizaCauzei
+                && this.stareNCR != StareNCR.Escaladat) {
+            throw new IllegalStateException("Tranzitie invalida: analizeazaCauza este permisa din Deschis, InAnalizaCauzei sau Escaladat. Stare curenta: " + stareNCR);
         }
         this.cauzaRadacina = Objects.requireNonNull(cauza, "cauza cannot be null");
         this.stareNCR = StareNCR.InAnalizaCauzei;
     }
 
     public void initiazaActiuneCorectiva(ActiuneCorectiva a) {
-        if (this.stareNCR != StareNCR.InAnalizaCauzei) {
-            throw new IllegalStateException("Tranzitie invalida: initiazaActiuneCorectiva este permisa doar din starea InAnalizaCauzei. Stare curenta: " + stareNCR);
+        if (this.stareNCR != StareNCR.InAnalizaCauzei
+                && this.stareNCR != StareNCR.ActiuneCorectivaInCurs
+                && this.stareNCR != StareNCR.Escaladat) {
+            throw new IllegalStateException("Tranzitie invalida: initiazaActiuneCorectiva este permisa din InAnalizaCauzei, ActiuneCorectivaInCurs sau Escaladat. Stare curenta: " + stareNCR);
         }
         this.actiuneCorectiva = Objects.requireNonNull(a, "actiuneCorectiva cannot be null");
         this.stareNCR = StareNCR.ActiuneCorectivaInCurs;
+    }
+
+    public void redeschideAnaliza(String motiv) {
+        if (this.stareNCR != StareNCR.ActiuneCorectivaInCurs
+                && this.stareNCR != StareNCR.Verificat
+                && this.stareNCR != StareNCR.Escaladat) {
+            throw new IllegalStateException("Tranzitie invalida: redeschideAnaliza este permisa din ActiuneCorectivaInCurs, Verificat sau Escaladat. Stare curenta: " + stareNCR);
+        }
+        if (motiv != null && !motiv.isBlank()) {
+            this.cauzaRadacina = (this.cauzaRadacina != null && !this.cauzaRadacina.isBlank())
+                    ? this.cauzaRadacina + " | Reopened: " + motiv.trim()
+                    : "Reopened: " + motiv.trim();
+        }
+        this.stareNCR = StareNCR.InAnalizaCauzei;
+    }
+
+    public void anuleaza(String motiv) {
+        if (this.stareNCR == StareNCR.Inchis || this.stareNCR == StareNCR.Anulat) {
+            throw new IllegalStateException("Tranzitie invalida: NCR in stare terminala nu poate fi anulat. Stare curenta: " + stareNCR);
+        }
+        if (motiv != null && !motiv.isBlank()) {
+            this.cauzaRadacina = "Cancelled: " + motiv.trim();
+        }
+        this.stareNCR = StareNCR.Anulat;
     }
 
     public void verifica() {
@@ -138,8 +166,8 @@ public class RaportNeconformitate implements Serializable {
     public String getCauzaRadacina() { return cauzaRadacina; }
     public ActiuneCorectiva getActiuneCorectiva() { return actiuneCorectiva; }
     public StareNCR getStareNCR() { return stareNCR; }
-    public java.time.Instant getCreatedAt() { return createdAt; }
-    public java.time.Instant getUpdatedAt() { return updatedAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
 
     @Override

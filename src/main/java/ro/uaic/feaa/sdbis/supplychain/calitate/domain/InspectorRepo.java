@@ -12,4 +12,6 @@ public interface InspectorRepo {
     InspectorCalitate save(InspectorCalitate i);
     List<InspectorCalitate> findAll();
     List<InspectorCalitate> findAllWithDetails();
+    List<InspectorCalitate> findInspectori(int page, int size);
+    long countInspectori();
 }

@@ -19,20 +19,21 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import jakarta.xml.bind.annotation.XmlTransient;
 
 /**
- * Entitate componenta a agregatului Furnizor.
+ * Component entity of Furnizor aggregate.
  */
 @DomainEntity
 @Entity
-@Table(
-    name = "calitate_scorecards",
-    uniqueConstraints = @UniqueConstraint(name = "uq_scorecards_furnizor_perioada", columnNames = {"furnizor_id", "data_inceput", "data_finalizare"})
-)
+@Table(name = "calitate_scorecards", uniqueConstraints = @UniqueConstraint(name = "uq_scorecards_furnizor_perioada", columnNames = {
+        "furnizor_id", "data_inceput", "data_finalizare" }))
 public class ScorecardLunar implements Serializable {
     private static final long serialVersionUID = 1L;
 
-
+    @JsonBackReference("furnizor-scorecarduri")
+    @XmlTransient
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "furnizor_id")
     private Furnizor furnizor;
@@ -69,9 +70,11 @@ public class ScorecardLunar implements Serializable {
     @AttributeOverride(name = "valoare", column = @Column(name = "scor", nullable = false, precision = 5, scale = 2))
     private Scor scor;
 
-    protected ScorecardLunar() {}
+    protected ScorecardLunar() {
+    }
 
-    public ScorecardLunar(UUID id, Perioada luna, BigDecimal otif, BigDecimal rataRespingere, BigDecimal conformitatePret, Scor scor) {
+    public ScorecardLunar(UUID id, Perioada luna, BigDecimal otif, BigDecimal rataRespingere,
+            BigDecimal conformitatePret, Scor scor) {
         this.id = Objects.requireNonNull(id, "id cannot be null");
         this.luna = Objects.requireNonNull(luna, "luna cannot be null");
         this.otif = Objects.requireNonNull(otif, "otif cannot be null");
@@ -80,9 +83,11 @@ public class ScorecardLunar implements Serializable {
         this.scor = Objects.requireNonNull(scor, "scor cannot be null");
     }
 
-    public static ScorecardLunar calculeaza(Perioada luna, PerformantaLivrariVO perf, BigDecimal rataRespingere) {
+    public static ScorecardLunar calculeaza(Perioada luna, PerformantaLivrariVO perf,
+            BigDecimal rataRespingere) {
         BigDecimal calitate = BigDecimal.valueOf(100.0).subtract(rataRespingere);
-        if (calitate.compareTo(BigDecimal.ZERO) < 0) calitate = BigDecimal.ZERO;
+        if (calitate.compareTo(BigDecimal.ZERO) < 0)
+            calitate = BigDecimal.ZERO;
         Scor scor = Scor.ponderat(perf.otif(), calitate, perf.conformitatePret());
         return new ScorecardLunar(UUID.randomUUID(), luna, perf.otif(), rataRespingere, perf.conformitatePret(), scor);
     }
@@ -99,18 +104,40 @@ public class ScorecardLunar implements Serializable {
         return furnizor;
     }
 
-    public UUID getId() { return id; }
-    public Perioada getLuna() { return luna; }
-    public BigDecimal getOtif() { return otif; }
-    public BigDecimal getRataRespingere() { return rataRespingere; }
-    public BigDecimal getConformitatePret() { return conformitatePret; }
-    public Scor getScor() { return scor; }
-    public Long getVersion() { return version; }
+    public UUID getId() {
+        return id;
+    }
+
+    public Perioada getLuna() {
+        return luna;
+    }
+
+    public BigDecimal getOtif() {
+        return otif;
+    }
+
+    public BigDecimal getRataRespingere() {
+        return rataRespingere;
+    }
+
+    public BigDecimal getConformitatePret() {
+        return conformitatePret;
+    }
+
+    public Scor getScor() {
+        return scor;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof ScorecardLunar that)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof ScorecardLunar that))
+            return false;
         return getId() != null && Objects.equals(getId(), that.getId());
     }
 

@@ -10,8 +10,8 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * Implementare Domain Validation Service pentru Comenzi (Sprint 2 - ADR-003).
- * Respecta izolarea pura de domeniu (ADR-011).
+ * Domain Validation Service implementation for Comenzi (Sprint 2 - ADR-003).
+ * Complies with pure domain isolation (ADR-011).
  */
 @DomainValidationService
 public class ComandaValidationService implements IComandaValidationService {
@@ -95,9 +95,9 @@ public class ComandaValidationService implements IComandaValidationService {
     }
 
     @Override
-    public void valideazaReceptie(ComandaAprovizionare comanda, BigDecimal cantitateReceptieTotala) {
+    public void valideazaReception(ComandaAprovizionare comanda, BigDecimal cantitateReceptionTotala) {
         Objects.requireNonNull(comanda, "Comanda nu poate fi null!");
-        if (cantitateReceptieTotala == null || cantitateReceptieTotala.compareTo(BigDecimal.ZERO) <= 0) {
+        if (cantitateReceptionTotala == null || cantitateReceptionTotala.compareTo(BigDecimal.ZERO) <= 0) {
             throw new DomainValidationException("CANTITATE_RECEPTIE_INVALIDA",
                 "Cantitatea receptionata trebuie sa fie strict pozitiva!");
         }

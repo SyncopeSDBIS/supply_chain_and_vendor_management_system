@@ -93,4 +93,30 @@ public class FurnizorRepoJPA extends AbstractRepositoryJPA<Furnizor, IdFurnizor>
                 .getSingleResult();
         return count != null ? count : 0L;
     }
+
+    @Override
+    public long countFurnizori(StareFurnizor stare, String categorie, String search) {
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(f) FROM Furnizor f WHERE 1=1");
+        if (stare != null) {
+            jpql.append(" AND f.stareFurnizor = :stare");
+        }
+        if (categorie != null && !categorie.isBlank()) {
+            jpql.append(" AND :categorie MEMBER OF f.categoriiMateriale");
+        }
+        if (search != null && !search.isBlank()) {
+            jpql.append(" AND (LOWER(f.denumire) LIKE LOWER(:search) OR LOWER(f.codFiscal) LIKE LOWER(:search))");
+        }
+        var query = em.createQuery(jpql.toString(), Long.class);
+        if (stare != null) {
+            query.setParameter("stare", stare);
+        }
+        if (categorie != null && !categorie.isBlank()) {
+            query.setParameter("categorie", categorie);
+        }
+        if (search != null && !search.isBlank()) {
+            query.setParameter("search", "%" + search.trim() + "%");
+        }
+        Long count = query.getSingleResult();
+        return count != null ? count : 0L;
+    }
 }

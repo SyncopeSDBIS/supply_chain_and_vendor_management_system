@@ -4,7 +4,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 
 /**
- * Comanda pentru redirectionarea comenzii catre un furnizor alternativ dupa expirarea celor 48h de inactivitate (UC5x).
+ * Command for redirecting order to an alternative supplier upon expiry of the 48h inactivity window (UC5x).
  */
 public record RedirectioneazaComandaCommand(
     IdComanda comandaId,

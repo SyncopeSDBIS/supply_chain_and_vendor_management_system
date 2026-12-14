@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Contract comun pentru toate evenimentele de domeniu din sistem.
+ * Common contract for all domain events across the system.
  */
 public interface DomainEvent extends Serializable {
     UUID eventId();

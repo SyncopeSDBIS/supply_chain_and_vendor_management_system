@@ -12,7 +12,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U supplychain -d supplychain_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-supplychain} -d $${POSTGRES_DB:-supplychain_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -61,19 +61,22 @@ services:
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       SPRING_RABBITMQ_LISTENER_SIMPLE_AUTO_STARTUP: "true"
+      RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
+      OUTBOX_DISPATCHER_ENABLED: ${OUTBOX_DISPATCHER_ENABLED:-true}
       STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_mock_supplychain_key}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_mock_supplychain_secret}
       STRIPE_CONNECT_ACCOUNT_ID: ${STRIPE_CONNECT_ACCOUNT_ID:-acct_mock_p2p}
-      JWT_SECRET: ${JWT_SECRET:-supplychain-secure-256-bit-hex-or-base64-random-token-secret-production-quality-2026}
-      SECURITY_MOCK_HEADERS_ENABLED: "false"
-      SECURITY_ALLOW_ANONYMOUS_FALLBACK: "false"
-      SECURITY_SEED_DEFAULT_USERS: "false"
+      JWT_SECRET: ${JWT_SECRET:-supplychain-local-dev-256bit-hmac-secret-key-do-not-use-in-prod}
+      CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:[*],http://127.0.0.1:[*],https://*.supplychain.ro}
+      SECURITY_MOCK_HEADERS_ENABLED: ${SECURITY_MOCK_HEADERS_ENABLED:-false}
+      SECURITY_ALLOW_ANONYMOUS_FALLBACK: ${SECURITY_ALLOW_ANONYMOUS_FALLBACK:-false}
+      SECURITY_SEED_DEFAULT_USERS: ${SECURITY_SEED_DEFAULT_USERS:-false}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
-      retries: 3
-      start_period: 40s
+      retries: 12
+      start_period: 30s
 
 volumes:
   postgres_data:

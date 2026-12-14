@@ -7,9 +7,9 @@ import ro.uaic.feaa.sdbis.supplychain.shared.DomainEvent;
 import ro.uaic.feaa.sdbis.supplychain.shared.OutboxRepo;
 
 /**
- * Serviciu dedicat in Application Layer pentru salvarea in transactional outbox
+ * Dedicated Application Layer service for saving into transactional outbox
  * si publicarea asincrona/in-process a evenimentelor publice si de domeniu.
- * Permite decuplarea logicii de orchestrare a comenzilor de detaliile outbox-ului.
+ * Enables decoupling order orchestration logic from outbox implementation details.
  */
 @Component
 public class ComandaEventPublisher {

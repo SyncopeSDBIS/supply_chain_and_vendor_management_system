@@ -8,7 +8,7 @@ import java.util.Collection;
 import java.util.UUID;
 
 /**
- * Port de aplicatie pentru rezolvarea autoritatii de aprobare a comenzilor (FIX ARCH-02).
+ * Application port for resolving order approval authority (FIX ARCH-02).
  */
 public interface IApprovalAuthorityService {
     UUID extrageUtilizatorId(Authentication auth);

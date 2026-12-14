@@ -3,12 +3,14 @@ package ro.uaic.feaa.sdbis.supplychain.infrastructure.messaging;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import ro.uaic.feaa.sdbis.supplychain.shared.DeadLetterMessageEntity;
 import ro.uaic.feaa.sdbis.supplychain.shared.IDeadLetterParkingLotRepo;
 import ro.uaic.feaa.sdbis.supplychain.shared.InboxRepo;
@@ -16,13 +18,14 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.InfrastructureService;
 import ro.uaic.feaa.sdbis.supplychain.shared.messaging.AmqpMessageReceivedEvent;
 import ro.uaic.feaa.sdbis.supplychain.shared.messaging.RabbitMqConfig;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
 /**
  * Enterprise RabbitMQ AMQP Consumer (ADR-004, AMQP-01, AMQP-AUDIT).
- * Consuma mesajele distribuite din cozi, asigura procesarea atomica idempotenta prin Inbox,
+ * Consumes distributed messages from queues, ensures atomic idempotent Inbox processing,
  * propaga evenimentul in ApplicationEventPublisher si arhiveaza esecurile in DLQ Parking Lot.
  */
 @Service
@@ -50,55 +53,74 @@ public class RabbitMqEventConsumerService {
         this.objectMapper = (objectMapper != null) ? objectMapper : new ObjectMapper();
     }
 
+    @Transactional
     @RabbitListener(queues = RabbitMqConfig.QUEUE_COMENZI, autoStartup = "${spring.rabbitmq.listener.simple.auto-startup:false}")
     public void consumeComenziEvent(Map<String, Object> message) {
         processMessage("ComenziQueueConsumer", message);
     }
 
+    @Transactional
     @RabbitListener(queues = RabbitMqConfig.QUEUE_CALITATE, autoStartup = "${spring.rabbitmq.listener.simple.auto-startup:false}")
     public void consumeCalitateEvent(Map<String, Object> message) {
         processMessage("CalitateQueueConsumer", message);
     }
 
+    @Transactional
     @RabbitListener(queues = RabbitMqConfig.QUEUE_FACTURI, autoStartup = "${spring.rabbitmq.listener.simple.auto-startup:false}")
     public void consumeFacturiEvent(Map<String, Object> message) {
         processMessage("FacturiQueueConsumer", message);
     }
 
+    @Transactional
     @RabbitListener(queues = RabbitMqConfig.QUEUE_SHARED, autoStartup = "${spring.rabbitmq.listener.simple.auto-startup:false}")
     public void consumeSharedEvent(Map<String, Object> message) {
         processMessage("SharedQueueConsumer", message);
     }
 
+    @Transactional
     @RabbitListener(queues = RabbitMqConfig.QUEUE_DLQ, autoStartup = "${spring.rabbitmq.listener.simple.auto-startup:false}")
-    public void consumeDeadLetterEvent(Map<String, Object> message,
+    public void consumeDeadLetterEvent(Message message,
                                        @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
-        log.warn("[AMQP Dead-Letter Queue] Unprocessable event routed to DLQ: {}", message);
-        if (deadLetterRepo != null && message != null) {
-            try {
-                String payload = objectMapper.writeValueAsString(message);
-                String rKey = (routingKey != null) ? routingKey : "dlq.unknown";
-                DeadLetterMessageEntity entity = new DeadLetterMessageEntity(
-                        UUID.randomUUID(),
-                        "DeadLetterQueueConsumer",
-                        rKey,
-                        payload,
-                        "Event routed to DLQ after exhausting retry attempts",
-                        Instant.now()
-                );
-                deadLetterRepo.salveazaMesajEsuat(entity);
-                log.info("[AMQP DLQ Parking Lot] Successfully archived poison pill into shared_dlq_parking_lot (id: {})", entity.getId());
-            } catch (Exception ex) {
-                log.error("[AMQP DLQ Parking Lot Error] Failed to persist DLQ event: {}", ex.getMessage(), ex);
+        if (message == null) {
+            return;
+        }
+        String rawPayload = new String(message.getBody(), StandardCharsets.UTF_8);
+        String resolvedRoutingKey = routingKey;
+        if ((resolvedRoutingKey == null || resolvedRoutingKey.isBlank()) && message.getMessageProperties() != null) {
+            resolvedRoutingKey = message.getMessageProperties().getReceivedRoutingKey();
+        }
+        String rKey = (resolvedRoutingKey != null && !resolvedRoutingKey.isBlank()) ? resolvedRoutingKey : "dlq.unknown";
+        log.warn("[AMQP Dead-Letter Queue] Raw unprocessable event routed to DLQ (routingKey={}): {}", rKey, rawPayload);
+
+        if (deadLetterRepo == null) {
+            throw new IllegalStateException("IDeadLetterParkingLotRepo indisponibil; mesajul DLQ nu poate fi arhivat in siguranta.");
+        }
+
+        String errorSummary = "Event routed to DLQ after exhausting retry attempts";
+        if (message.getMessageProperties() != null && message.getMessageProperties().getHeaders() != null) {
+            Object exceptionHeader = message.getMessageProperties().getHeaders().get("x-exception-message");
+            if (exceptionHeader != null && !exceptionHeader.toString().isBlank()) {
+                errorSummary = exceptionHeader.toString();
             }
         }
+
+        DeadLetterMessageEntity entity = new DeadLetterMessageEntity(
+                UUID.randomUUID(),
+                "DeadLetterQueueConsumer",
+                rKey,
+                rawPayload,
+                errorSummary,
+                Instant.now()
+        );
+        deadLetterRepo.salveazaMesajEsuat(entity);
+        log.info("[AMQP DLQ Parking Lot] Successfully archived poison pill into shared_dlq_parking_lot (id: {})", entity.getId());
     }
 
     private void processMessage(String consumerId, Map<String, Object> message) {
         try {
             if (message != null && message.containsKey("eventId")) {
                 UUID eventId = UUID.fromString(message.get("eventId").toString());
-                if (!inboxRepo.incearcaInregistrare(consumerId, eventId)) {
+                if (!inboxRepo.incearcaInregistrareInTranzactie(consumerId, eventId)) {
                     log.info("[AMQP Consumer {}] Duplicate or already claimed event {} ignored (Atomic Idempotent Inbox).",
                             consumerId, eventId);
                     return;

@@ -6,9 +6,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 
 /**
- * Furnizor de timp centralizat pentru suportul operatiunilor dependente de timp
+ * Centralized time provider supporting time-dependent operations
  * si time-travel testing determinist.
- * Configureaza implicit fusul orar Europe/Bucharest (EET/EEST) pentru a preveni discrepantele
+ * Defaults to Europe/Bucharest (EET/EEST) timezone to avoid discrepancies
  * intre containerele configurate pe UTC si serverele de aplicatie/baza de date.
  */
 public final class TimeProvider {

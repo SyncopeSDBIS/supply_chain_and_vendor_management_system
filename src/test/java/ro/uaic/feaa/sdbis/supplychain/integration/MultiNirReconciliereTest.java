@@ -44,13 +44,13 @@ public class MultiNirReconciliereTest {
     private ComandaRepo comandaRepo;
 
     @Test
-    @DisplayName("DDD-R01 [Domain]: Reconcilierea consolidata pe 2 NIR-uri parțiale (60 + 40 = 100 buc) aproba factura integrala")
+    @DisplayName("DDD-R01 [Domain]: Consolidated reconciliation across 2 partial NIRs (60 + 40 = 100 pcs) approves entire invoice")
     void testDomainMultiNirReconciliationSuccess() {
         ReconciliereService service = new ReconciliereService();
         Toleranta toleranta = Toleranta.standard();
         CodMaterial material = CodMaterial.of("OTEL-INDUSTRIAL-01");
 
-        // Comanda: 100 buc la 50 EUR
+        // Order: 100 pcs at 50 EUR
         List<LinieSumar> liniiSumar = List.of(new LinieSumar(material, BigDecimal.valueOf(100), BigDecimal.valueOf(50.0)));
         ComandaSummaryVO comanda = new ComandaSummaryVO(IdComanda.random(), liniiSumar);
 
@@ -62,7 +62,7 @@ public class MultiNirReconciliereTest {
         List<LinieNIR> liniiNIR2 = List.of(new LinieNIR(IdLot.random(), material, BigDecimal.valueOf(40), "BUC"));
         NIR nir2 = new NIR(UUID.randomUUID(), "NIR-PARTIAL-2", comanda.comandaId(), UUID.randomUUID(), LocalDate.now(), liniiNIR2);
 
-        // Factura consolidata emisa de furnizor: 100 buc la 50 EUR
+        // Consolidated invoice issued by supplier: 100 pcs at 50 EUR
         List<LinieFactura> liniiFactura = List.of(new LinieFactura(
                 material, BigDecimal.valueOf(100), "BUC", Suma.of(50.0, "EUR"), BigDecimal.valueOf(0.19)));
         FacturaFurnizor factura = new FacturaFurnizor(
@@ -78,7 +78,7 @@ public class MultiNirReconciliereTest {
     }
 
     @Test
-    @DisplayName("DDD-R01 [Domain]: Discrepanță cantitativă detectată când factura (120 buc) depășește NIR-urile agregate (60 + 40 = 100 buc)")
+    @DisplayName("DDD-R01 [Domain]: Quantity discrepancy detected when invoice (120 pcs) exceeds aggregated NIRs (60 + 40 = 100 pcs)")
     void testDomainMultiNirReconciliationDiscrepancy() {
         ReconciliereService service = new ReconciliereService();
         Toleranta toleranta = Toleranta.standard();
@@ -92,7 +92,7 @@ public class MultiNirReconciliereTest {
         NIR nir2 = new NIR(UUID.randomUUID(), "NIR-C2", comanda.comandaId(), UUID.randomUUID(), LocalDate.now(),
                 List.of(new LinieNIR(IdLot.random(), material, BigDecimal.valueOf(40), "BUC")));
 
-        // Factura solicita 120 buc, dar s-au receptionat doar 100 buc
+        // Invoice bills 120 pcs, but only 100 pcs were received
         List<LinieFactura> liniiFactura = List.of(new LinieFactura(
                 material, BigDecimal.valueOf(120), "BUC", Suma.of(25.0, "EUR"), BigDecimal.valueOf(0.19)));
         FacturaFurnizor factura = new FacturaFurnizor(
@@ -108,13 +108,13 @@ public class MultiNirReconciliereTest {
     }
 
     @Test
-    @DisplayName("DDD-R01 [Application]: Flux complet transactional cu salvare si tranzitie stare Factura si NIR-uri multiple")
+    @DisplayName("DDD-R01 [Application]: Full transactional workflow persisting state transitions for Invoice and multiple NIRs")
     void testApplicationMultiNirReconciliationWorkflow() {
         IdComanda idCmd = IdComanda.random();
         IdFurnizor idFurnizor = IdFurnizor.random();
         CodMaterial mat = CodMaterial.of("TABLA-ZINCATA");
 
-        // Salveaza comanda
+        // Save order
         ComandaAprovizionare cmd = new ComandaAprovizionare(
                 idCmd, "CMD-MULTI-NIR", idFurnizor, UUID.randomUUID(),
                 LocalDate.now(), LocalDate.now().plusDays(10), "Depozit A",
@@ -130,7 +130,7 @@ public class MultiNirReconciliereTest {
         nirRepo.add(nir1);
         nirRepo.add(nir2);
 
-        // Salveaza factura
+        // Save invoice
         FacturaFurnizor factura = new FacturaFurnizor(
                 UUID.randomUUID(), "FC-APP", "9001", LocalDate.now(), LocalDate.now().plusDays(30),
                 idCmd, idFurnizor,

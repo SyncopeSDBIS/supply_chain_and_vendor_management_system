@@ -20,4 +20,5 @@ public interface InspectieRepo {
     List<InspectieCalitate> findByFurnizorIds(List<IdFurnizor> furnizorIds);
     long countTotal();
     long countByVerdict(Verdict verdict);
+    long countInspectii(IdFurnizor furnizorId, UUID inspectorId, StareInspectie stare);
 }

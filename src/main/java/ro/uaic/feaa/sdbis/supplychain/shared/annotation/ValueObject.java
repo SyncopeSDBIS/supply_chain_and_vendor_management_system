@@ -7,9 +7,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip DDD pentru un obiect valoare (Value Object).
+ * DDD stereotype for a value object (Value Object).
  * Un obiect imutabil definit exclusiv prin atributele sale structurale,
- * fara o identitate separata (ID).
+ * without a separate identity (ID).
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

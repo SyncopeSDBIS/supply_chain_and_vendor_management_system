@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip Clean Architecture pentru servicii din Infrastructure Layer (Infrastructure Service).
+ * Clean Architecture stereotype for Infrastructure Layer services (Infrastructure Service).
  * Marchează componentele tehnice, adaptoarele către sisteme externe (REST, Stripe),
  * procesele de fundal (Schedulers) și mecanismele de mesagerie asincronă (Outbox/Inbox Dispatchers).
  */

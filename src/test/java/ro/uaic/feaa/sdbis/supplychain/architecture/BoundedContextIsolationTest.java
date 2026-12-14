@@ -8,8 +8,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
- * Verifica izolarea stricta a celor 3 Bounded Context-uri (comenzi, calitate, facturi).
- * Ele comunica prin shared kernel, REST Adapters sau Evenimente.
+ * Verifies strict isolation across the 3 Bounded Contexts (comenzi, calitate, facturi).
+ * They communicate via shared kernel, REST Adapters, or Events.
  */
 @AnalyzeClasses(
     packages = "ro.uaic.feaa.sdbis.supplychain",

@@ -20,10 +20,12 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainEntity;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.Objects;
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import jakarta.xml.bind.annotation.XmlTransient;
 
 /**
- * Entitate componenta a agregatului ComandaAprovizionare.
- * Metodele de mutatie sunt exclusiv package-private (~) conform Tabelelor 2.1 din Project_OOAD.docx.
+ * Component entity of ComandaAprovizionare aggregate.
+ * Mutation methods are exclusively package-private (~) per Table 2.1 from Project_OOAD.docx.
  */
 @DomainEntity
 @Entity
@@ -31,7 +33,13 @@ import java.util.Objects;
 public class Lot implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    @jakarta.persistence.Version
+    @Column(name = "version")
+    private Long version = 0L;
 
+
+    @JsonBackReference("comanda-loturi")
+    @XmlTransient
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "comanda_id")
     private ComandaAprovizionare comanda;
@@ -146,13 +154,13 @@ public class Lot implements Serializable {
     }
 
     void anuleaza() {
-        if (!esteInainteDeReceptie()) {
+        if (!esteInainteDeReception()) {
             throw new IllegalStateException("Cannot cancel a lot that has already been received. Current: " + stareLot);
         }
         this.stareLot = StareLot.Anulat;
     }
 
-    boolean esteInainteDeReceptie() {
+    boolean esteInainteDeReception() {
         return this.stareLot == StareLot.Planificat || this.stareLot == StareLot.Expediat;
     }
 
@@ -186,6 +194,10 @@ public class Lot implements Serializable {
 
     public StareLot getStareLot() {
         return stareLot;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     @Override

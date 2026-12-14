@@ -27,9 +27,9 @@ import ro.uaic.feaa.sdbis.supplychain.shared.InboxRepo;
 import java.util.UUID;
 
 /**
- * Event Listener pentru Bounded Context Generic: Notificari si Alerte (Figura 1 Context Map).
+ * Event Listener for Generic Bounded Context: Notifications and Alerts (Figure 1 Context Map).
  * Consuma evenimentele publice din pachetele api.event ale fiecarui bounded context.
- * Include protectie try-catch (exception shielding) si deduplicare Inbox pentru decuplarea tranzactiilor de business (FIX MSG-02).
+ * Includes exception shielding and Inbox deduplication for business transaction decoupling (FIX MSG-02).
  */
 @Component
 @Async("domainEventsTaskExecutor")
@@ -60,7 +60,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaComandaCreata(event.comandaId(), event.furnizorId());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ComandaCreataPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ComandaCreataPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -70,7 +70,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaComandaAprobata(event.comandaId(), event.furnizorId(), event.nivelAprobare(), event.valoareTotala());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ComandaAprobataPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ComandaAprobataPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -80,7 +80,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaComandaConfirmata(event.comandaId(), event.furnizorId(), event.dataPromisa());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ComandaConfirmataPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ComandaConfirmataPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -90,7 +90,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaComandaRefuzata(event.comandaId(), event.furnizorId(), event.motiv());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ComandaRefuzataPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ComandaRefuzataPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -100,7 +100,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaComandaExpediata(event.comandaId(), event.transportator(), event.awb(), event.loturi().size());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ComandaExpediataPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ComandaExpediataPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -110,7 +110,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaLotCarantinat(event.comandaId(), event.lotId());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru LotCarantinatPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for LotCarantinatPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -120,7 +120,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaLotRespins(event.comandaId(), event.lotId(), event.motiv());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru LotRespinsPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for LotRespinsPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -130,7 +130,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaLotReturnat(event.comandaId(), event.lotId(), event.furnizorId());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru LotReturnatPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for LotReturnatPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -140,7 +140,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaComandaInchisa(event.comandaId(), event.furnizorId());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ComandaInchisaPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ComandaInchisaPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -150,7 +150,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaNeconfirmareComanda(event.comandaId().getValue());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ComandaNeconfirmataPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ComandaNeconfirmataPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -160,7 +160,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaLeadTimeDepasit(event.comandaId().getValue());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru EstimareDepasesteCerereaPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for EstimareDepasesteCerereaPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -170,7 +170,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaNCREscaladat(event.ncrId(), event.furnizorId().getValue());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru NCREscaladatPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for NCREscaladatPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -180,7 +180,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaScadentaApropiata(event.facturaId());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru ScadentaApropiataPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for ScadentaApropiataPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -190,7 +190,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaFurnizorSuspendat(event.furnizorId().getValue(), event.motiv());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru FurnizorSuspendatPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for FurnizorSuspendatPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 
@@ -200,7 +200,7 @@ public class NotificariEventListener {
         try {
             dispatcher.trimiteAlertaCertificareInspectorExpira(event.inspectorId(), event.denumireCertificare(), event.dataExpirare());
         } catch (Exception ex) {
-            log.error("Esec la expedierea alertei pentru CertificareInspectorExpiraPublicEvent: {}", ex.getMessage(), ex);
+            log.error("Failed to dispatch alert for CertificareInspectorExpiraPublicEvent: {}", ex.getMessage(), ex);
         }
     }
 }

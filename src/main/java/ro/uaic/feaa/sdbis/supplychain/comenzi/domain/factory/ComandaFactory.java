@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Aggregate Factory conform Sprint 2 (ADR-003).
+ * Aggregate Factory conforming to Sprint 2 (ADR-003).
  * Garanteaza initializarea consistenta a agregatului ComandaAprovizionare.
  */
 @DomainFactory

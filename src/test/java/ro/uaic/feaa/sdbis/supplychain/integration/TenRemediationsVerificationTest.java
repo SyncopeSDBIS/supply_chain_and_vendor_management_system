@@ -37,6 +37,8 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.math.BigDecimal;
+import ro.uaic.feaa.sdbis.supplychain.calitate.domain.Scor;
 
 @SpringBootTest
 @DisplayName("REM-10: Complete Forensic Hardening Verification Test Suite")
@@ -152,17 +154,17 @@ public class TenRemediationsVerificationTest {
     @Test
     @DisplayName("DATA-01: ScorecardLunar optimistic locking version property is mapped and initialized")
     void testScorecardLunarVersionMapping() {
-        ro.uaic.feaa.sdbis.supplychain.calitate.domain.Scor scor = ro.uaic.feaa.sdbis.supplychain.calitate.domain.Scor.ponderat(
-                java.math.BigDecimal.valueOf(95),
-                java.math.BigDecimal.valueOf(95),
-                java.math.BigDecimal.valueOf(95)
+        Scor scor = Scor.ponderat(
+                BigDecimal.valueOf(95),
+                BigDecimal.valueOf(95),
+                BigDecimal.valueOf(95)
         );
         ScorecardLunar sc = new ScorecardLunar(
                 UUID.randomUUID(),
                 Perioada.ofLuna(2026, 3),
-                java.math.BigDecimal.valueOf(95),
-                java.math.BigDecimal.ZERO,
-                java.math.BigDecimal.valueOf(95),
+                BigDecimal.valueOf(95),
+                BigDecimal.ZERO,
+                BigDecimal.valueOf(95),
                 scor
         );
         assertNull(sc.getVersion(), "Version is null prior to JPA persistence");
@@ -178,7 +180,7 @@ public class TenRemediationsVerificationTest {
 
         PerformantaLivrariVO vo = performantaLivrariAdapter.obtinePerformanta(furnizorId, luna);
         assertNotNull(vo, "Performance VO must not be null");
-        assertEquals(java.math.BigDecimal.valueOf(100.0), vo.otif(), "Empty supplier performance defaults to 100% OTIF");
+        assertEquals(BigDecimal.valueOf(100.0), vo.otif(), "Empty supplier performance defaults to 100% OTIF");
     }
 
     @Test

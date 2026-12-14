@@ -14,13 +14,12 @@ import java.math.BigDecimal;
 
 /**
  * REST Request DTO for order line items submitted via JSON or XML.
- * Disambiguated from ro.uaic.feaa.sdbis.supplychain.comenzi.api.dto.LinieComandaDTO (public contract).
+ * Disambiguated from LinieComandaDTO (public contract).
  */
 @XmlRootElement(name = "linieComanda")
 @XmlAccessorType(XmlAccessType.FIELD)
 public class LinieComandaRequestDTO implements Serializable {
     private static final long serialVersionUID = 1L;
-
 
     @NotBlank(message = "Codul de material este obligatoriu")
     @Size(min = 1, max = 50, message = "Codul de material trebuie sa aiba intre 1 si 50 caractere")
@@ -52,9 +51,11 @@ public class LinieComandaRequestDTO implements Serializable {
     @JsonProperty("moneda")
     private String moneda;
 
-    public LinieComandaRequestDTO() {}
+    public LinieComandaRequestDTO() {
+    }
 
-    public LinieComandaRequestDTO(String materialCod, BigDecimal cantitate, String unitateMasura, BigDecimal pretUnitar, String moneda) {
+    public LinieComandaRequestDTO(String materialCod, BigDecimal cantitate, String unitateMasura, BigDecimal pretUnitar,
+            String moneda) {
         this.materialCod = materialCod;
         this.cantitate = cantitate;
         this.unitateMasura = unitateMasura;
@@ -62,19 +63,48 @@ public class LinieComandaRequestDTO implements Serializable {
         this.moneda = moneda;
     }
 
-    public String getMaterialCod() { return materialCod; }
-    public void setMaterialCod(String materialCod) { this.materialCod = materialCod; }
+    public LinieComandaRequestDTO(String materialCod, double cantitate, String unitateMasura, double pretUnitar,
+            String moneda) {
+        this(materialCod, BigDecimal.valueOf(cantitate), unitateMasura, BigDecimal.valueOf(pretUnitar), moneda);
+    }
 
-    public BigDecimal getCantitate() { return cantitate; }
-    public void setCantitate(BigDecimal cantitate) { this.cantitate = cantitate; }
+    public String getMaterialCod() {
+        return materialCod;
+    }
 
-    public String getUnitateMasura() { return unitateMasura; }
-    public void setUnitateMasura(String unitateMasura) { this.unitateMasura = unitateMasura; }
+    public void setMaterialCod(String materialCod) {
+        this.materialCod = materialCod;
+    }
 
-    public BigDecimal getPretUnitar() { return pretUnitar; }
-    public void setPretUnitar(BigDecimal pretUnitar) { this.pretUnitar = pretUnitar; }
+    public BigDecimal getCantitate() {
+        return cantitate;
+    }
 
-    public String getMoneda() { return moneda; }
-    public void setMoneda(String moneda) { this.moneda = moneda; }
+    public void setCantitate(BigDecimal cantitate) {
+        this.cantitate = cantitate;
+    }
+
+    public String getUnitateMasura() {
+        return unitateMasura;
+    }
+
+    public void setUnitateMasura(String unitateMasura) {
+        this.unitateMasura = unitateMasura;
+    }
+
+    public BigDecimal getPretUnitar() {
+        return pretUnitar;
+    }
+
+    public void setPretUnitar(BigDecimal pretUnitar) {
+        this.pretUnitar = pretUnitar;
+    }
+
+    public String getMoneda() {
+        return moneda;
+    }
+
+    public void setMoneda(String moneda) {
+        this.moneda = moneda;
+    }
 }
-

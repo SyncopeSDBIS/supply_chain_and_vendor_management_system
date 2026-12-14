@@ -35,6 +35,10 @@ build/
 .DS_Store
 Thumbs.db
 
+### Environment Files (Secrets) ###
+.env
+.env.local
+.env.*.local
 ### Local Machine Scripts & Temp Directories ###
 mvn.bat
 *.bat.local

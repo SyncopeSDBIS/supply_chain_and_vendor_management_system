@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 
 /**
  * Anti-Corruption Layer (ACL) Adapter (Figura 13 si 21).
- * Consuma contractul public IComenziModuleApi si traduce in ComandaSummaryVO conform regulilor Modular Monolith.
+ * Consumes public contract IComenziModuleApi and maps to ComandaSummaryVO per Modular Monolith rules.
  */
 @Component
 public class ComenziAdapterRest implements IComenziAdapter {

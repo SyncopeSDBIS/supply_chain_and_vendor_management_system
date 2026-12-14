@@ -4,6 +4,7 @@ import ro.uaic.feaa.sdbis.supplychain.facturi.domain.StareOrdinPlata;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.time.Instant;
 
 public record OrdinPlataListItemView(
         UUID id,
@@ -15,7 +16,7 @@ public record OrdinPlataListItemView(
         StareOrdinPlata stareOrdin,
         String referintaBancara,
         String motivRespingere,
-        java.time.Instant dataAprobare,
-        java.time.Instant dataExecutie
+        Instant dataAprobare,
+        Instant dataExecutie
 ) implements Serializable {}
 

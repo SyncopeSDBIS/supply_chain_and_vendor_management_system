@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Rezultat tipizat al procesarii unui eveniment Webhook Stripe (FIX ARCH-01).
+ * Typed result of Stripe Webhook event processing (FIX ARCH-01).
  * Pur de aplicatie - nu depinde de Spring MVC / ResponseEntity.
  * Respecta conventia de denumire ArchUnit *DTO.
  */

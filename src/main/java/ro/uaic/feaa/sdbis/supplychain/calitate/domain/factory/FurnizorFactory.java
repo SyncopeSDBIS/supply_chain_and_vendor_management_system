@@ -12,8 +12,8 @@ import ro.uaic.feaa.sdbis.supplychain.shared.exception.DomainValidationException
 import java.util.Set;
 
 /**
- * Aggregate Factory pentru agregatul Furnizor (Sprint 2 - ADR-003).
- * Garanteaza initializarea consistenta a agregatului in starea initiala Candidat.
+ * Aggregate Factory for the Furnizor aggregate (Sprint 2 - ADR-003).
+ * Ensures consistent initialization of the aggregate in the initial Candidat state.
  */
 @DomainFactory
 public class FurnizorFactory {

@@ -113,7 +113,7 @@ public class CalitateModuleFacade implements ICalitateModuleApi {
                 ));
                 count++;
             } catch (Exception ex) {
-                log.error("[Scorecard Lunar Automat] Eroare la calcularea scorecard-ului pentru furnizorul {} pe perioada {}: {}",
+                log.error("[Automatic Monthly Scorecard] Error calculating scorecard for supplier {} for period {}: {}",
                         f.getIdFurnizor().getValue(), luna, ex.getMessage(), ex);
             }
         }
@@ -186,6 +186,7 @@ public class CalitateModuleFacade implements ICalitateModuleApi {
                 f.getId().getValue(),
                 f.getCodFiscal(),
                 f.getDenumire(),
+                f.getAdresa() != null ? f.getAdresa().getLocalitate() : null,
                 f.getStareFurnizor().name(),
                 f.getIban().getValoare(),
                 f.getCategoriiMateriale(),

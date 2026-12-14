@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Contract pentru Serviciul de Workflow Operațional Calitate & Inspectii (Sprint 2 - ADR-003).
+ * Contract for Quality & Inspection Operational Workflow Service (Sprint 2 - ADR-003).
  */
 @WorkflowService
 public interface ICalitateWorkflowService {

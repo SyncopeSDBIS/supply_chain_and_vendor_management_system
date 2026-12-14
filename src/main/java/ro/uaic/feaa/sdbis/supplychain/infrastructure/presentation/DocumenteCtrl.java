@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,23 +19,23 @@ import ro.uaic.feaa.sdbis.supplychain.shared.DocumentAtasatEntity;
 import ro.uaic.feaa.sdbis.supplychain.shared.DocumentStorageService;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Paths;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * Controller REST securizat pentru incarcarea si descarcarea documentelor fizice atasate fluxurilor P2P (DMS).
- * Implementeaza protectii DevSecOps impotriva Heap Exhaustion, Path Traversal si CRLF Injection (FIX SEC-F02).
+ * Secured REST Controller for uploading and downloading documents attached to P2P workflows (DMS).
+ * Implements DevSecOps safeguards against Heap Exhaustion, Path Traversal, MIME/Magic-Byte spoofing, and CRLF Injection (FIX SEC-F02).
  */
+@Deprecated(since = "1.1.0", forRemoval = false)
 @RestController
-@RequestMapping("/api/documente")
-@Tag(name = "Documente", description = "Management documente electronice atasate fluxurilor P2P (DMS)")
+@RequestMapping({"/documente", "/api/documente"})
+@Tag(name = "Documente (Legacy)", description = "Management documente DMS (Legacy v0 API - Use /api/v1/documente instead)")
 public class DocumenteCtrl {
 
-    private static final long MAX_FILE_SIZE_BYTES = 15L * 1024 * 1024; // 15 MB
-    private static final Set<String> EXTENSII_PERMISE = Set.of("pdf", "png", "jpg", "jpeg", "docx", "xml");
+    private static final String DOC_AUTH_EXPRESSION =
+            "hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE', 'QUALITY', 'WAREHOUSE')";
 
     private final DocumentStorageService documentStorageService;
 
@@ -42,8 +43,8 @@ public class DocumenteCtrl {
         this.documentStorageService = documentStorageService;
     }
 
-    @PostMapping(value = "/incarca", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("isAuthenticated()")
+    @PostMapping(value = {"", "/incarca"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = { MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE })
+    @PreAuthorize(DOC_AUTH_EXPRESSION)
     @Operation(summary = "Incarca un document atasat unei entitati de business")
     public ResponseEntity<DocumentMetadataResponse> incarcaDocument(
             @RequestParam("fisier") MultipartFile fisier,
@@ -54,41 +55,21 @@ public class DocumenteCtrl {
             throw new IllegalArgumentException("Fisierul incarcat este gol");
         }
 
-        // 1. Validare dimensiune maxima (protectie DoS / Heap Exhaustion)
-        if (fisier.getSize() > MAX_FILE_SIZE_BYTES) {
+        // 1. Validare dimensiune maxima inainte de citire (protectie DoS / Heap Exhaustion)
+        if (fisier.getSize() > DocumentStorageService.MAX_FILE_SIZE_BYTES) {
             throw new IllegalArgumentException("Dimensiunea fisierului depaseste limita maxima admisa de 15 MB");
         }
 
-        // 2. Sanitizare nume fisier (protectie Path Traversal si caractere de control)
-        String originalFilename = fisier.getOriginalFilename() != null ? fisier.getOriginalFilename() : "document.bin";
-        String baseName = Paths.get(originalFilename).getFileName().toString();
-        String sanitizedFilename = baseName.replaceAll("[^a-zA-Z0-9._-]", "_");
-        if (sanitizedFilename.isBlank()) {
-            sanitizedFilename = "document_" + UUID.randomUUID() + ".bin";
-        }
-
-        // 3. Validare Whitelist extensie
-        String extension = "";
-        int dotIdx = sanitizedFilename.lastIndexOf('.');
-        if (dotIdx >= 0 && dotIdx < sanitizedFilename.length() - 1) {
-            extension = sanitizedFilename.substring(dotIdx + 1).toLowerCase();
-        }
-        if (!EXTENSII_PERMISE.contains(extension)) {
-            throw new IllegalArgumentException("Tipul de fisier nu este permis. Extensii permise: " + EXTENSII_PERMISE);
-        }
-
         try {
-            String tipContinut = fisier.getContentType() != null ? fisier.getContentType() : MediaType.APPLICATION_OCTET_STREAM_VALUE;
-
-            DocumentAtasatEntity doc = documentStorageService.salveazaDocument(
+            DocumentAtasatEntity doc = documentStorageService.salveazaDocumentValidat(
                     tipDocument,
                     referintaId,
-                    sanitizedFilename,
-                    tipContinut,
+                    fisier.getOriginalFilename(),
+                    fisier.getContentType(),
                     fisier.getBytes()
             );
 
-            return ResponseEntity.status(HttpStatus.CREATED).body(new DocumentMetadataResponse(
+            return ResponseEntity.created(URI.create("/api/documente/" + doc.getId())).body(new DocumentMetadataResponse(
                     doc.getId(),
                     doc.getTipDocument(),
                     doc.getReferintaId(),
@@ -102,11 +83,11 @@ public class DocumenteCtrl {
         }
     }
 
-    @GetMapping("/{id}/descarca")
-    @PreAuthorize("isAuthenticated()")
+    @GetMapping(value = {"/{id}", "/{id}/content", "/{id}/descarca"})
+    @PreAuthorize(DOC_AUTH_EXPRESSION)
     @Operation(summary = "Descarca fisierul binar al documentului atasat")
     public ResponseEntity<byte[]> descarcaDocument(@PathVariable UUID id) {
-        return documentStorageService.gasesteDupaId(id)
+        return documentStorageService.gasesteDupaIdCuVerificareAcces(id)
                 .map(doc -> {
                     ContentDisposition contentDisposition = ContentDisposition.attachment()
                             .filename(doc.getNumeFisier(), StandardCharsets.UTF_8)
@@ -120,10 +101,10 @@ public class DocumenteCtrl {
     }
 
     @GetMapping("/referinta/{referintaId}")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize(DOC_AUTH_EXPRESSION)
     @Operation(summary = "Listeaza metadatele documentelor atasate pentru o referinta de business")
     public ResponseEntity<List<DocumentMetadataResponse>> gasesteDocumenteReferinta(@PathVariable UUID referintaId) {
-        var docList = documentStorageService.listeazaMetadateDupaReferinta(referintaId);
+        var docList = documentStorageService.listeazaMetadateDupaReferintaCuVerificareAcces(referintaId);
         List<DocumentMetadataResponse> result = docList.stream().map(doc -> new DocumentMetadataResponse(
                 doc.getId(),
                 doc.getTipDocument(),
@@ -134,5 +115,13 @@ public class DocumenteCtrl {
                 doc.getDataIncarcare()
         )).toList();
         return ResponseEntity.ok(result);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize(DOC_AUTH_EXPRESSION)
+    @Operation(summary = "Sterge un document atasat")
+    public ResponseEntity<Void> stergeDocument(@PathVariable UUID id) {
+        documentStorageService.stergeDocumentCuVerificareAcces(id);
+        return ResponseEntity.noContent().build();
     }
 }

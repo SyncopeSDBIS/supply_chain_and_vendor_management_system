@@ -2,6 +2,7 @@ package ro.uaic.feaa.sdbis.supplychain.infrastructure.configuration;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.stereotype.Component;
@@ -10,8 +11,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 /**
- * Health Indicator pentru monitorizarea starii si a lag-ului cozii Transactional Outbox.
- * Alerteaza daca evenimentele neprocesate depasesc pragul de avertizare.
+ * Health Indicator for monitoring Transactional Outbox queue status and lag.
+ * Alerts if unprocessed events exceed the warning threshold when the dispatcher is enabled.
  */
 @Component
 public class OutboxHealthIndicator implements HealthIndicator {
@@ -19,12 +20,23 @@ public class OutboxHealthIndicator implements HealthIndicator {
     @PersistenceContext
     private EntityManager em;
 
+    @Value("${supplychain.outbox.dispatcher.enabled:false}")
+    private boolean dispatcherEnabled = false;
+
     @Override
     public Health health() {
         try {
             Long unpublishedCount = em.createQuery(
                     "SELECT COUNT(o) FROM OutboxEventEntity o WHERE o.published = false", Long.class
             ).getSingleResult();
+
+            if (!dispatcherEnabled) {
+                return Health.up()
+                        .withDetail("outbox_unpublished_count", unpublishedCount)
+                        .withDetail("dispatcher_enabled", false)
+                        .withDetail("status", "Outbox dispatcher disabled in current profile")
+                        .build();
+            }
 
             Instant tenMinutesAgo = Instant.now().minus(10, ChronoUnit.MINUTES);
             Long staleCount = em.createQuery(
@@ -42,6 +54,7 @@ public class OutboxHealthIndicator implements HealthIndicator {
             return Health.up()
                     .withDetail("outbox_unpublished_count", unpublishedCount)
                     .withDetail("outbox_stale_events_over_10min", staleCount)
+                    .withDetail("dispatcher_enabled", true)
                     .withDetail("status", "Outbox queue operational")
                     .build();
         } catch (Exception ex) {

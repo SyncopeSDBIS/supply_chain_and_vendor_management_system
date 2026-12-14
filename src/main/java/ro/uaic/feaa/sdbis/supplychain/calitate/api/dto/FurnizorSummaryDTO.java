@@ -23,6 +23,8 @@ public record FurnizorSummaryDTO(
         @Size(min = 2, max = 255)
         String denumire,
 
+        String localitate,
+
         @NotBlank(message = "Starea furnizorului este obligatorie")
         String stareFurnizor,
 
@@ -32,4 +34,9 @@ public record FurnizorSummaryDTO(
         Set<String> categoriiMateriale,
         boolean esteEligibilPentruComenzi,
         boolean esteBlocat
-) implements Serializable {}
+) implements Serializable {
+
+    public FurnizorSummaryDTO(UUID idFurnizor, String codFiscal, String denumire, String stareFurnizor, String iban, Set<String> categoriiMateriale, boolean esteEligibilPentruComenzi, boolean esteBlocat) {
+        this(idFurnizor, codFiscal, denumire, null, stareFurnizor, iban, categoriiMateriale, esteEligibilPentruComenzi, esteBlocat);
+    }
+}

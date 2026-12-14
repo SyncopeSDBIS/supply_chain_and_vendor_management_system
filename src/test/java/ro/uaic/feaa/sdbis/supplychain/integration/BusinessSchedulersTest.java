@@ -49,7 +49,7 @@ public class BusinessSchedulersTest {
     @Test
     @DisplayName("Test Schedulere: Executia tuturor celor 4 joburi programate de background cu verificarea outbox-ului")
     void testAllBusinessSchedulersExecution() {
-        // 1. Setup date pentru timeout comenzi neconfirmate (> 48h)
+        // 1. Setup data for unconfirmed order timeout (> 48h)
         IdComanda idCmd = IdComanda.random();
         IdFurnizor furnizorId = IdFurnizor.random();
         ComandaAprovizionare cmdVeche = new ComandaAprovizionare(
@@ -64,7 +64,7 @@ public class BusinessSchedulersTest {
         inspector.adaugaCertificare(new Certificare("ISO 9001 Lead Auditor", LocalDate.now().plusDays(5)));
         inspectorRepo.add(inspector);
 
-        // 3. Setup factura aprobata la plata cu scadenta in fix 3 zile
+        // 3. Setup approved invoice due in exactly 3 days
         FacturaFurnizor factura = new FacturaFurnizor(
             UUID.randomUUID(), "FC", "999", LocalDate.now(), LocalDate.now().plusDays(3),
             idCmd, furnizorId,

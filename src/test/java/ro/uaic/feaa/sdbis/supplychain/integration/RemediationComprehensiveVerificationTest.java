@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import ro.uaic.feaa.sdbis.supplychain.calitate.domain.Scor;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -70,7 +71,7 @@ public class RemediationComprehensiveVerificationTest {
     // =========================================================================
 
     @Test
-    @DisplayName("FIX #1: Verificarea laxă uri.contains(/webhook-banca) este eliminată; tentativele de bypass sunt respinse cu 401/403")
+    @DisplayName("FIX #1: Lax uri.contains(/webhook-banca) check removed; bypass attempts rejected with 401/403")
     void testWebhookBancaPathBypassPrevented() throws Exception {
         // Un atacator incearca sa acceseze o ruta protejata adaugand /webhook-banca ca subcale
         mockMvc.perform(get("/api/comenzi/webhook-banca"))
@@ -103,15 +104,15 @@ public class RemediationComprehensiveVerificationTest {
         factura.inregistreazaPlata(factura.calculeazaRestDePlata());
         assertEquals(StareFactura.Platita, factura.getStareFactura());
 
-        // Anularea trebuie sa esueze cu IllegalStateException
+        // Cancellation must fail with IllegalStateException
         assertThrows(IllegalStateException.class, factura::anuleaza,
                 "O factura achitata integral nu trebuie sa poata fi anulata!");
 
-        // Blocarea trebuie sa esueze cu IllegalStateException
+        // Blocking must fail with IllegalStateException
         assertThrows(IllegalStateException.class, () -> factura.blocheaza("Motiv"),
                 "O factura achitata nu trebuie sa poata fi blocata!");
 
-        // Contestarea trebuie sa esueze cu IllegalStateException
+        // Dispute must fail with IllegalStateException
         assertThrows(IllegalStateException.class, () -> factura.contesta("Motiv"),
                 "O factura achitata nu trebuie sa poata fi contestata!");
     }
@@ -131,33 +132,33 @@ public class RemediationComprehensiveVerificationTest {
         OrdinPlata ordin = factura.creeazaOrdinPlata(Suma.of(500.0, "EUR"), creatorId);
         assertEquals(StareOrdinPlata.Creat, ordin.getStareOrdin());
 
-        // Incercarea de executie directa din starea Creat trebuie sa esueze
+        // Attempted direct execution from Creat state must fail
         assertThrows(IllegalStateException.class, ordin::inregistreazaExecutie,
                 "Un ordin de plata in starea Creat nu trebuie sa poata fi marcat direct ca Executat!");
 
-        // Trimitere la aprobare si aprobare
+        // Submit for approval and approve
         ordin.trimiteLaAprobare();
         UUID aprobatorId = UUID.randomUUID();
         ordin.aproba(aprobatorId);
         assertEquals(StareOrdinPlata.Aprobat, ordin.getStareOrdin());
 
-        // Incercarea de executie directa din starea Aprobat fara transmitere la banca trebuie sa esueze
+        // Attempted direct execution from Aprobat state without bank transmission must fail
         assertThrows(IllegalStateException.class, ordin::inregistreazaExecutie,
                 "Un ordin de plata in starea Aprobat nu trebuie sa poata fi executat inainte de transmitere la banca!");
 
-        // Transmitere la banca -> acum executia este permisa
+        // Transmit to bank -> execution is now permitted
         ordin.transmiteLaBanca();
         assertEquals(StareOrdinPlata.TransmisLaBanca, ordin.getStareOrdin());
         assertDoesNotThrow(ordin::inregistreazaExecutie);
         assertEquals(StareOrdinPlata.Executat, ordin.getStareOrdin());
 
-        // Anularea unui ordin deja Executat este strict interzisa
+        // Cancellation of an already Executed payment order is strictly prohibited
         assertThrows(IllegalStateException.class, ordin::anuleaza,
                 "Un ordin de plata deja Executat nu trebuie sa poata fi anulat!");
     }
 
     @Test
-    @DisplayName("FIX #9: ComandaAprovizionare permite replasarea unui lot dupa respingerea calitativa")
+    @DisplayName("FIX #9: ComandaAprovizionare permits re-planning a lot following quality rejection")
     void testReplanificareLotDupaRespingereCalitate() {
         IdFurnizor fId = IdFurnizor.random();
         IdComanda cId = IdComanda.random();
@@ -175,16 +176,16 @@ public class RemediationComprehensiveVerificationTest {
         // 1. Planificare lot initial de 100 BUC
         IdLot lot1 = comanda.planificaLot("LOT-INIT-1", mat, Cantitate.of(100.0, "BUC"), LocalDate.now(), LocalDate.now().plusYears(1));
 
-        // 2. Expediere si receptie lot
+        // 2. Lot shipment and reception
         comanda.inregistreazaExpediere("FanCourier", "AWB-100", Set.of(lot1));
         comanda.inregistreazaReceptie(lot1, Cantitate.of(100.0, "BUC"));
 
-        // 3. Respingere lot la inspectia de calitate
+        // 3. Reject lot at quality inspection
         comanda.plaseazaLotInCarantina(lot1);
         comanda.aplicaVerdictInspectie(lot1, RezultatCalitateLot.Neconform);
 
-        // 4. Inainte de FIX #9, planificarea unui nou lot de inlocuire de 100 BUC arunca IllegalArgumentException
-        // Dupa FIX #9, loturile respinse sunt excluse din cantitatea planificata activa, permitand inlocuirea
+        // 4. Prior to FIX #9, planning a new replacement lot of 100 PCS threw IllegalArgumentException
+        // After FIX #9, rejected lots are excluded from active planned quantity, allowing replacement
         assertDoesNotThrow(() -> {
             IdLot lotInlocuitor = comanda.planificaLot("LOT-REPLACE-1", mat, Cantitate.of(100.0, "BUC"), LocalDate.now(), LocalDate.now().plusYears(1));
             assertNotNull(lotInlocuitor);
@@ -192,7 +193,7 @@ public class RemediationComprehensiveVerificationTest {
     }
 
     @Test
-    @DisplayName("FIX #10 & FIX #11: Furnizor validare ciclu de aprobare si sortare cronologica scorecard-uri")
+    @DisplayName("FIX #10 & FIX #11: Supplier approval cycle validation and chronological scorecard sorting")
     void testFurnizorAprobareSiSortareScorecarduri() {
         Furnizor f = new Furnizor(
                 IdFurnizor.random(), "RO" + System.currentTimeMillis(), "Furnizor Test SRL",
@@ -200,19 +201,19 @@ public class RemediationComprehensiveVerificationTest {
         );
         assertEquals(StareFurnizor.Candidat, f.getStareFurnizor());
 
-        // Incercarea de aprobare din starea Candidat trebuie sa esueze
+        // Attempted approval from Candidat state must fail
         assertThrows(IllegalStateException.class, f::aproba,
                 "Un furnizor in starea Candidat nu trebuie sa poata fi aprobat fara trimitere la evaluare!");
 
-        // Trimitere la evaluare -> Aprobare permisa
+        // Trimitere la evaluare -> Approval permisa
         f.trimiteLaEvaluare();
         assertEquals(StareFurnizor.InEvaluare, f.getStareFurnizor());
         assertDoesNotThrow(f::aproba);
         assertEquals(StareFurnizor.Aprobat, f.getStareFurnizor());
 
-        // Test FIX #11: Scorecard-urile adaugate in ordine aleatoare sunt sortate cronologic
+        // Test FIX #11: Scorecards added in arbitrary order are sorted chronologically
         // Adaugam luna 3 (A), luna 1 (A), luna 2 (A)
-        ro.uaic.feaa.sdbis.supplychain.calitate.domain.Scor scorA = ro.uaic.feaa.sdbis.supplychain.calitate.domain.Scor.ponderat(
+        Scor scorA = Scor.ponderat(
                 BigDecimal.valueOf(95), BigDecimal.valueOf(95), BigDecimal.valueOf(95)
         );
         ScorecardLunar sc3 = new ScorecardLunar(UUID.randomUUID(), Perioada.ofLuna(2026, 3), BigDecimal.valueOf(95), BigDecimal.ZERO, BigDecimal.valueOf(95), scorA);
@@ -237,7 +238,7 @@ public class RemediationComprehensiveVerificationTest {
         );
         assertEquals(StareInspectie.Programata, insp.getStareInspectie());
 
-        // Inchiderea unei inspectii neincepute (Programata) trebuie sa esueze
+        // Closing an unstarted inspection (Programata) must fail
         assertThrows(IllegalStateException.class, insp::inchide,
                 "O inspectie in starea Programata nu poate fi inchisa fara verdict!");
 
@@ -252,7 +253,7 @@ public class RemediationComprehensiveVerificationTest {
         assertThrows(IllegalStateException.class, insp::anuleaza,
                 "O inspectie cu verdict final Conforma nu mai poate fi anulata!");
 
-        // Inchiderea este permisa din starea Conforma
+        // Closure is permitted from Conforma state
         assertDoesNotThrow(insp::inchide);
         assertEquals(StareInspectie.Inchisa, insp.getStareInspectie());
     }
@@ -262,7 +263,7 @@ public class RemediationComprehensiveVerificationTest {
     // =========================================================================
 
     @Test
-    @DisplayName("FIX #15: DistributedLockJpaService permite re-achizitionarea imediata a lock-ului dupa eliberare")
+    @DisplayName("FIX #15: DistributedLockJpaService allows immediate lock re-acquisition upon release")
     void testDistributedLockReacquisitionImmediately() {
         if (distributedLockService != null) {
             String lockName = "test-remediation-lock-" + UUID.randomUUID();
@@ -271,7 +272,7 @@ public class RemediationComprehensiveVerificationTest {
 
             distributedLockService.releaseLock(lockName);
 
-            // Re-achizitia imediata in aceeasi milisecunda trebuie sa reuseasca datorita setarii lockedUntil in trecut
+            // Immediate re-acquisition in the same millisecond must succeed due to lockedUntil being set in the past
             boolean acquired2 = distributedLockService.tryLock(lockName, Duration.ofSeconds(10));
             assertTrue(acquired2, "Re-achizitia imediata a lock-ului trebuie sa reuseasca!");
 

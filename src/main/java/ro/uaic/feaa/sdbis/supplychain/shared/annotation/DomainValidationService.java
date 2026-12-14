@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip DDD / SOA pentru servicii de validare a logicii de domeniu (Domain Validation Service).
+ * DDD / SOA stereotype for domain validation services (Domain Validation Service).
  * Marchează serviciile responsabile de verificarea invarianților complecși de business,
  * a integrității cross-entity și cross-aggregate (ex: 3-Way Matching, verificarea eligibilității la plată).
  */

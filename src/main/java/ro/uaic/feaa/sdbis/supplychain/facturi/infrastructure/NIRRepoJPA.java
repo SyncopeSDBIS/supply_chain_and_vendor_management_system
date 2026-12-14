@@ -42,7 +42,7 @@ public class NIRRepoJPA extends AbstractRepositoryJPA<NIR, UUID> implements NIRR
         if (comandaId != null) {
             jpql.append(" WHERE n.comandaId = :cid");
         }
-        jpql.append(" ORDER BY n.dataReceptie DESC");
+        jpql.append(" ORDER BY n.dataReception DESC");
 
         var query = em.createQuery(jpql.toString(), NIR.class);
         if (comandaId != null) {
@@ -52,12 +52,26 @@ public class NIRRepoJPA extends AbstractRepositoryJPA<NIR, UUID> implements NIRR
         query.setMaxResults(Math.max(1, size));
         List<NIR> nirs = query.getResultList();
 
-        // FIX JPA-01: Two-step fetch pentru eliminarea N+1 pe linii_nir
+        // FIX JPA-01: Two-step fetch to eliminate N+1 queries on linii_nir
         if (!nirs.isEmpty()) {
             em.createQuery("SELECT DISTINCT n FROM NIR n LEFT JOIN FETCH n.linii WHERE n IN :nirs", NIR.class)
               .setParameter("nirs", nirs)
               .getResultList();
         }
         return nirs;
+    }
+
+    @Override
+    public long countNIR(IdComanda comandaId) {
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(n) FROM NIR n");
+        if (comandaId != null) {
+            jpql.append(" WHERE n.comandaId = :cid");
+        }
+        var query = em.createQuery(jpql.toString(), Long.class);
+        if (comandaId != null) {
+            query.setParameter("cid", comandaId);
+        }
+        Long count = query.getSingleResult();
+        return count != null ? count : 0L;
     }
 }

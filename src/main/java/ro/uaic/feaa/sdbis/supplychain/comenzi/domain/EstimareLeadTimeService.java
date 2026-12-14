@@ -6,8 +6,8 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 /**
- * Domain Service pentru calculul datei de livrare folosind Strategy Pattern (MedieMobila, NetezireExponentiala, Percentila90).
- * Pure Domain: fara adnotari de Spring!
+ * Domain Service for calculating delivery date using Strategy Pattern (MovingAverage, ExponentialSmoothing, Percentile90).
+ * Pure Domain: no Spring annotations!
  */
 @DomainComputationService
 public class EstimareLeadTimeService {

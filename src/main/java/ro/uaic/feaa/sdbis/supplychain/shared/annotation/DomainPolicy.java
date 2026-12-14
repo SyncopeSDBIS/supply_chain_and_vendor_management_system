@@ -7,10 +7,10 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip DDD pentru o politică de business (Domain Policy / Strategy).
- * Marchează clasele ce implementează reguli decizionale configurabile sau algoritmi de decizie
- * de domeniu conform Strategy Pattern (ex: Politica de Aprobare Comenzi, Politica de Autorizare a Plăților,
- * Politica de Selecție Plan AQL conform ISO 2859-1).
+ * DDD stereotype for a business policy (Domain Policy / Strategy).
+ * Marks classes implementing configurable decision rules or decision algorithms
+ * domain strategies per Strategy Pattern (e.g., PoliticaAprobareComanda, PoliticaAutorizarePlata,
+ * AQL Sampling Plan Selection Policy conforming to ISO 2859-1.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

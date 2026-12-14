@@ -61,6 +61,12 @@
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
 
+        <!-- Spring Boot Data REST (HATEOAS) - Bonus 1 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-rest</artifactId>
+        </dependency>
+
         <!-- Spring Security (RBAC for 8 roles) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -255,6 +261,7 @@
                 <version>3.2.5</version>
                 <configuration>
                     <failIfNoTests>false</failIfNoTests>
+                    <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off @{argLine}</argLine>
                 </configuration>
             </plugin>
             <plugin>

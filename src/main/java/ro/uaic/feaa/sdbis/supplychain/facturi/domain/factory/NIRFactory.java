@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Aggregate Factory pentru NIR (Nota de Intrare-Receptie) (Sprint 2 - ADR-003).
+ * Aggregate Factory for Goods Receipt Note - NIR (Sprint 2 - ADR-003).
  * Garanteaza crearea conforma si idempotenta a receptiei de marfa.
  */
 @DomainFactory
@@ -20,7 +20,7 @@ public class NIRFactory {
     public static NIR creeaza(String numarNIR,
                              IdComanda comandaId,
                              UUID eventSursaId,
-                             LocalDate dataReceptie,
+                             LocalDate dataReception,
                              List<LinieNIR> linii) {
         if (numarNIR == null || numarNIR.trim().isEmpty()) {
             throw new DomainValidationException("NUMAR_NIR_LIPSA", "Numarul NIR-ului este obligatoriu!");
@@ -31,7 +31,7 @@ public class NIRFactory {
         if (eventSursaId == null) {
             throw new DomainValidationException("EVENT_SURSA_LIPSA", "Identificatorul evenimentului sursa este obligatoriu pentru idempotenta!");
         }
-        if (dataReceptie == null) {
+        if (dataReception == null) {
             throw new DomainValidationException("DATA_RECEPTIE_LIPSA", "Data receptiei este obligatorie!");
         }
         if (linii == null || linii.isEmpty()) {
@@ -39,6 +39,6 @@ public class NIRFactory {
         }
 
         UUID idNIR = UUID.randomUUID();
-        return new NIR(idNIR, numarNIR.trim(), comandaId, eventSursaId, dataReceptie, linii);
+        return new NIR(idNIR, numarNIR.trim(), comandaId, eventSursaId, dataReception, linii);
     }
 }

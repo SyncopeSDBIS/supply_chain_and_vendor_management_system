@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Contract pentru Serviciul de Calcul Calitate si Scorecard Furnizori (Sprint 2 - ADR-003).
+ * Contract for Supplier Quality and Scorecard Computation Service (Sprint 2 - ADR-003).
  */
 @DomainComputationService
 public interface ICalculScorecardService {
@@ -22,7 +22,7 @@ public interface ICalculScorecardService {
     ScorecardLunar calculeazaScorecard(Perioada luna, PerformantaLivrariVO perf, BigDecimal rataRespingere);
 
     /**
-     * Entity View Computation: Agrega indicatorii globali de calitate intr-un dashboard.
+     * Entity View Computation: Aggregates global quality indicators into a dashboard.
      */
     CalitateDashboardView calculeazaDashboard(List<Furnizor> furnizori, List<InspectieCalitate> inspectii);
 }

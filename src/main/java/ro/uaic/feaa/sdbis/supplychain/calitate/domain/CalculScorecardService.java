@@ -11,8 +11,8 @@ import java.math.RoundingMode;
 import java.util.List;
 
 /**
- * Domain Service pentru calculul scorecardului lunar si indicatorilor de calitate (Figura 20).
- * Pure Domain: fara adnotari de Spring (ADR-011).
+ * Domain Service for computing monthly scorecards and quality indicators (Figure 20).
+ * Pure Domain: no Spring annotations (ADR-011).
  */
 @DomainComputationService
 public class CalculScorecardService implements ICalculScorecardService {

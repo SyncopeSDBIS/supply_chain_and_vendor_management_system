@@ -42,7 +42,7 @@ public class AmqpMessageDispatchListener {
 
         if (payload != null && payload.containsKey("eventType")) {
             String eventType = payload.get("eventType").toString();
-            log.info("[AMQP Dispatch Listener] Procesare tip eveniment distribuit: {}", eventType);
+            log.info("[AMQP Dispatch Listener] Processing distributed event type: {}", eventType);
 
             if ("ComandaNeconfirmataEvent".equalsIgnoreCase(eventType) && payload.containsKey("comandaId")) {
                 try {

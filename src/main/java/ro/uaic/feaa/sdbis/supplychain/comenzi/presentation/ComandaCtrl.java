@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.annotation.Validated;
@@ -38,6 +39,7 @@ import ro.uaic.feaa.sdbis.supplychain.comenzi.application.query.ComandaQueryServ
 import ro.uaic.feaa.sdbis.supplychain.comenzi.application.query.DashboardLivrariView;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.application.query.TrasabilitateLotView;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.Cantitate;
+import ro.uaic.feaa.sdbis.supplychain.shared.dto.PagedResponse;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.RezultatCalitateLot;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.domain.policy.PoliticaAprobareComanda;
 import ro.uaic.feaa.sdbis.supplychain.comenzi.application.security.IApprovalAuthorityService;
@@ -47,6 +49,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.IdFurnizor;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdLot;
 import ro.uaic.feaa.sdbis.supplychain.shared.Perioada;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -54,10 +57,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.NoSuchElementException;
 
+/**
+ * REST Controller for the Procurement Order Management Bounded Context.
+ * <p>
+ * Exposes endpoints for procurement order lifecycle management: order creation,
+ * batch lot planning, shipment tracking, and goods reception with full XML and
+ * JSON negotiation.
+ * </p>
+ */
 @RestController
 @Validated
-@RequestMapping("/api/comenzi")
+@RequestMapping({ "/comenzi", "/api/comenzi" })
 @Tag(name = "Comenzi", description = "Management comenzi de aprovizionare, planificare loturi si receptie bunuri")
 public class ComandaCtrl {
 
@@ -66,14 +78,16 @@ public class ComandaCtrl {
     private final IApprovalAuthorityService authorityService;
 
     public ComandaCtrl(ComandaApplicationService appService,
-                       ComandaQueryService queryService,
-                       IApprovalAuthorityService authorityService) {
+            ComandaQueryService queryService,
+            IApprovalAuthorityService authorityService) {
         this.appService = appService;
         this.queryService = queryService;
         this.authorityService = authorityService;
     }
 
-    @PostMapping(consumes = {"application/json", "application/xml"}, produces = {"application/json", "application/xml"})
+    @PostMapping(consumes = { "application/json", "application/xml" }, produces = { "application/json",
+            "application/xml" })
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Creeaza o comanda de aprovizionare (FIX SEC-03)")
     public ResponseEntity<ComandaCreatedResponse> creeazaComanda(@Valid @RequestBody CreeazaComandaRequest req) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -96,28 +110,37 @@ public class ComandaCtrl {
         }
         CreeazaComandaCommand cmd = ComandaCommandFactory.fromRequest(req, buyerId);
         IdComanda id = appService.creeazaComanda(cmd);
-        return new ResponseEntity<>(new ComandaCreatedResponse(id.getValue(), req.getNumarComanda(), "Solicitat"), HttpStatus.CREATED);
+        return ResponseEntity.created(URI.create("/api/comenzi/" + id.getValue()))
+                .body(new ComandaCreatedResponse(id.getValue(), req.getNumarComanda(), "Solicitat"));
     }
 
-    @GetMapping
-    @Operation(summary = "Listeaza comenzile de aprovizionare paginat")
-    public ResponseEntity<List<ComandaListItemView>> listeazaComenzi(
+    @GetMapping(produces = { "application/json", "application/xml" })
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE', 'WAREHOUSE')")
+    @Operation(summary = "Listeaza comenzile de aprovizionare paginat (suporta paged=true pentru metadata)")
+    public ResponseEntity<?> listeazaComenzi(
             @RequestParam(required = false) UUID furnizorId,
             @RequestParam(required = false) String stare,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(queryService.listeazaComenzi(furnizorId, stare, page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false, defaultValue = "false") boolean paged) {
+        List<ComandaListItemView> items = queryService.listeazaComenzi(furnizorId, stare, page, size);
+        if (paged) {
+            return ResponseEntity.ok(queryService.listeazaComenziPaged(furnizorId, stare, page, size));
+        }
+        return ResponseEntity.ok(items);
     }
 
-    @GetMapping("/{id}")
+    @GetMapping(value = "/{id}", produces = { "application/json", "application/xml" })
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE', 'WAREHOUSE')")
     @Operation(summary = "Obtine detaliile complete ale unei comenzi")
     public ResponseEntity<ComandaDetaliiView> obtineDetaliiComanda(@PathVariable UUID id) {
-        return queryService.obtineDetaliiComanda(IdComanda.of(id))
-            .map(ResponseEntity::ok)
-            .orElseGet(() -> ResponseEntity.notFound().build());
+        ComandaDetaliiView view = queryService.obtineDetaliiComanda(IdComanda.of(id))
+                .orElseThrow(() -> new NoSuchElementException("Comanda nu a fost gasita: " + id));
+        return ResponseEntity.ok(view);
     }
 
     @GetMapping(value = "/{id}/sumar", produces = { "application/json", "application/xml" })
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE', 'WAREHOUSE')")
     @Operation(summary = "Obtine sumarul comenzii (Open Host Service)")
     public ResponseEntity<ComandaSumarViewDTO> obtineSumarComanda(@PathVariable UUID id) {
         ComandaSumarViewDTO dto = appService.obtineSumarComanda(IdComanda.of(id));
@@ -125,6 +148,7 @@ public class ComandaCtrl {
     }
 
     @GetMapping(value = "/performanta", produces = { "application/json", "application/xml" })
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE', 'WAREHOUSE')")
     @Operation(summary = "Obtine performanta de livrare a furnizorului (Open Host Service)")
     public ResponseEntity<PerformantaLivrariSumarDTO> obtinePerformanta(
             @RequestParam UUID furnizorId,
@@ -135,13 +159,18 @@ public class ComandaCtrl {
         return ResponseEntity.ok(dto);
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(value = "/{id}", consumes = { "application/json", "application/xml" })
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Editeaza informatiile generale ale comenzii (data livrare ceruta, depozit)")
     public ResponseEntity<Void> editeazaComanda(
             @PathVariable UUID id,
             @RequestBody(required = false) ActualizareComandaRequest body,
             @RequestParam(required = false) String dataLivrareCeruta,
             @RequestParam(required = false) String depozit) {
+        if (body != null && body.id() != null && !body.id().equals(id)) {
+            throw new IllegalArgumentException(
+                    "ID-ul din calea URL nu corespunde cu ID-ul din corpul cererii: " + id + " vs " + body.id());
+        }
         LocalDate dt = null;
         if (body != null && body.dataLivrareCeruta() != null) {
             dt = body.dataLivrareCeruta();
@@ -155,6 +184,7 @@ public class ComandaCtrl {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Sterge o comanda aflata in stare incipienta")
     public ResponseEntity<Void> stergeComanda(@PathVariable UUID id) {
         appService.stergeComanda(IdComanda.of(id));
@@ -162,15 +192,18 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/aprobare")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE')")
     @Operation(summary = "Aproba o comanda conform politicii de praguri valorice pe baza tokenului JWT")
     public ResponseEntity<Void> aprobaComanda(@PathVariable UUID id) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || "anonymousUser".equals(authentication.getPrincipal())) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getPrincipal())) {
             throw new SecurityException("Autentificare obligatorie prin token Bearer JWT pentru aprobarea comenzilor.");
         }
 
         UUID utilizatorId = authorityService.extrageUtilizatorId(authentication);
-        PoliticaAprobareComanda.NivelAprobare nivel = authorityService.determinaNivelAprobare(authentication.getAuthorities());
+        PoliticaAprobareComanda.NivelAprobare nivel = authorityService
+                .determinaNivelAprobare(authentication.getAuthorities());
         if (nivel == null) {
             throw new SecurityException("Utilizatorul nu detine roluri cu autoritate de aprobare in modulul comenzi.");
         }
@@ -180,6 +213,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/confirmare")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Inregistreaza confirmarea comenzii de catre furnizor cu data promisa")
     public ResponseEntity<Void> confirmaComanda(@PathVariable UUID id, @RequestParam String dataPromisa) {
         appService.confirmaComanda(new ConfirmaComandaCommand(IdComanda.of(id), LocalDate.parse(dataPromisa)));
@@ -187,6 +221,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/refuz")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Inregistreaza refuzul comenzii de catre furnizor")
     public ResponseEntity<Void> refuzaComanda(@PathVariable UUID id) {
         appService.refuzaComanda(IdComanda.of(id));
@@ -194,6 +229,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/expedieri")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Inregistreaza o expediere cu AWB si asociere de loturi")
     public ResponseEntity<Void> inregistreazaExpediere(
             @PathVariable UUID id,
@@ -201,7 +237,8 @@ public class ComandaCtrl {
             @RequestParam(required = false) String transportator,
             @RequestParam(required = false) String awb,
             @RequestParam(required = false) Set<UUID> loturiIds) {
-        String finalTransportator = (body != null && body.transportator() != null) ? body.transportator() : transportator;
+        String finalTransportator = (body != null && body.transportator() != null) ? body.transportator()
+                : transportator;
         String finalAwb = (body != null && body.awb() != null) ? body.awb() : awb;
         Set<UUID> finalLotIds = (body != null && body.loturiIds() != null) ? body.loturiIds() : loturiIds;
 
@@ -211,11 +248,13 @@ public class ComandaCtrl {
                 loturi.add(IdLot.of(lid));
             }
         }
-        appService.inregistreazaExpediere(new InregistreazaExpediereCommand(IdComanda.of(id), finalTransportator, finalAwb, loturi));
+        appService.inregistreazaExpediere(
+                new InregistreazaExpediereCommand(IdComanda.of(id), finalTransportator, finalAwb, loturi));
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/{id}/receptii")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE')")
     @Operation(summary = "Inregistreaza receptia fizica a unui lot")
     public ResponseEntity<Void> inregistreazaReceptie(
             @PathVariable UUID id,
@@ -224,16 +263,17 @@ public class ComandaCtrl {
             @RequestParam(required = false) Double cantitate,
             @RequestParam(required = false) String unitate) {
         UUID finalLotId = (body != null && body.lotId() != null) ? body.lotId() : lotId;
-        double finalCantitate = (body != null && body.cantitate() > 0) ? body.cantitate() : (cantitate != null ? cantitate : 0.0);
+        double finalCantitate = (body != null && body.cantitate() > 0) ? body.cantitate()
+                : (cantitate != null ? cantitate : 0.0);
         String finalUnitate = (body != null && body.unitate() != null) ? body.unitate() : unitate;
 
         appService.inregistreazaReceptie(new InregistreazaReceptieCommand(
-            IdComanda.of(id), IdLot.of(finalLotId), Cantitate.of(finalCantitate, finalUnitate)
-        ));
+                IdComanda.of(id), IdLot.of(finalLotId), Cantitate.of(finalCantitate, finalUnitate)));
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/{id}/anulare")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE')")
     @Operation(summary = "Anuleaza o comanda de aprovizionare")
     public ResponseEntity<Void> anuleazaComanda(
             @PathVariable UUID id,
@@ -243,6 +283,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/inchidere")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'WAREHOUSE')")
     @Operation(summary = "Inchide definitiv o comanda complet receptionata si verificata calitativ")
     public ResponseEntity<Void> inchideComanda(@PathVariable UUID id) {
         appService.inchideComanda(IdComanda.of(id));
@@ -250,6 +291,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/estimare-livrare")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Recalculeaza estimarea datei de livrare pe baza istoricului")
     public ResponseEntity<Void> estimeazaDataLivrare(@PathVariable UUID id) {
         appService.estimeazaDataLivrare(IdComanda.of(id));
@@ -257,6 +299,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/loturi")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
     @Operation(summary = "Planifica un lot de productie asociat comenzii")
     public ResponseEntity<LotPlanificatResponse> planificaLot(
             @PathVariable UUID id,
@@ -269,7 +312,8 @@ public class ComandaCtrl {
             @RequestParam(required = false) String dataExpirare) {
         String finalCodLot = (body != null && body.codLot() != null) ? body.codLot() : codLot;
         String finalMaterialCod = (body != null && body.materialCod() != null) ? body.materialCod() : materialCod;
-        double finalCantitate = (body != null && body.cantitate() > 0) ? body.cantitate() : (cantitate != null ? cantitate : 0.0);
+        double finalCantitate = (body != null && body.cantitate() > 0) ? body.cantitate()
+                : (cantitate != null ? cantitate : 0.0);
         String finalUnitate = (body != null && body.unitate() != null) ? body.unitate() : unitate;
 
         LocalDate finalDataProd = null;
@@ -287,17 +331,17 @@ public class ComandaCtrl {
         }
 
         IdLot lotId = appService.planificaLot(
-            IdComanda.of(id),
-            finalCodLot,
-            CodMaterial.of(finalMaterialCod),
-            Cantitate.of(finalCantitate, finalUnitate),
-            finalDataProd,
-            finalDataExp
-        );
+                IdComanda.of(id),
+                finalCodLot,
+                CodMaterial.of(finalMaterialCod),
+                Cantitate.of(finalCantitate, finalUnitate),
+                finalDataProd,
+                finalDataExp);
         return new ResponseEntity<>(new LotPlanificatResponse(lotId.getValue(), finalCodLot), HttpStatus.CREATED);
     }
 
     @PostMapping("/{id}/loturi/{lotId}/carantina")
+    @PreAuthorize("hasAnyRole('ADMIN', 'QUALITY')")
     @Operation(summary = "Plaseaza un lot receptionat in carantina de inspectie")
     public ResponseEntity<Void> carantinaLot(@PathVariable UUID id, @PathVariable UUID lotId) {
         appService.plaseazaLotInCarantina(IdComanda.of(id), IdLot.of(lotId));
@@ -305,6 +349,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/loturi/{lotId}/verdict")
+    @PreAuthorize("hasAnyRole('ADMIN', 'QUALITY')")
     @Operation(summary = "Aplica verdictul de calitate rezultat in urma inspectiei AQL")
     public ResponseEntity<Void> aplicaVerdictInspectie(
             @PathVariable UUID id,
@@ -316,6 +361,7 @@ public class ComandaCtrl {
     }
 
     @PostMapping("/{id}/loturi/{lotId}/retur")
+    @PreAuthorize("hasAnyRole('ADMIN', 'QUALITY', 'WAREHOUSE')")
     @Operation(summary = "Returneaza un lot respins catre furnizor")
     public ResponseEntity<Void> returneazaLot(@PathVariable UUID id, @PathVariable UUID lotId) {
         appService.returneazaLotFurnizorului(IdComanda.of(id), IdLot.of(lotId));
@@ -323,16 +369,19 @@ public class ComandaCtrl {
     }
 
     @GetMapping("/loturi/{codLot}/trasabilitate")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'QUALITY', 'WAREHOUSE')")
     @Operation(summary = "Obtine arborele de trasabilitate pentru un lot dupa codul acestuia")
     public ResponseEntity<TrasabilitateLotView> obtineTrasabilitateLot(@PathVariable String codLot) {
         return queryService.obtineTrasabilitateLot(codLot)
-            .map(ResponseEntity::ok)
-            .orElseGet(() -> ResponseEntity.notFound().build());
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/rapoarte/otif")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT', 'FINANCE')")
     @Operation(summary = "Obtine tabloul de bord OTIF pentru performanta livrarilor")
-    public ResponseEntity<List<DashboardLivrariView>> obtineDashboardLivrari(@RequestParam(required = false) UUID furnizorId) {
+    public ResponseEntity<List<DashboardLivrariView>> obtineDashboardLivrari(
+            @RequestParam(required = false) UUID furnizorId) {
         return ResponseEntity.ok(queryService.obtineDashboardLivrari(furnizorId));
     }
 }

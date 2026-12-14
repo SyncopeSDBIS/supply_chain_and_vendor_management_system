@@ -1,29 +1,41 @@
 package ro.uaic.feaa.sdbis.supplychain.shared;
 
+import java.time.Instant;
+
 /**
- * Port pentru jurnalizarea imutabila (append-only) a accesului, actiunilor critice
+ * Port for immutable (append-only) logging of access and critical actions
  * si trasabilitatii modificarilor operationale (Sprint 2 - ADR-003, GDPR, NIS2).
  */
 public interface IJurnalAudit {
 
     /**
-     * Jurnalizeaza un acces sau o actiune importanta.
+     * Logs access or critical action.
      */
     void inregistreazaAcces(String actiune, String obiect);
 
     /**
-     * Asigura trasabilitatea tranzitiilor de stare si modificarilor operationale (Audit Service).
+     * Ensures traceability of state transitions and operational changes (Audit Service).
      */
     void inregistreazaModificare(String entitate, String id, String stareVeche, String stareNoua);
 
     /**
-     * Jurnalizeaza evenimente operationale de business pentru auditabilitate.
+     * Logs operational business events for auditability.
      */
     void inregistreazaEvenimentOperational(String categorie, String referinta, String detalii);
 
     /**
      * Arhiveaza inregistrari vechi de audit din shared_audit_log in shared_audit_log_archive (cold-storage, OPS-01).
-     * Ruleaza in batch-uri atomice pentru evitarea blocajelor de tabela la volum mare de date.
+     * Executes in atomic batches to prevent table lockups at high data volume.
      */
-    int arhiveazaLoguriVechi(java.time.Instant cutoff, int batchSize);
+    int arhiveazaLoguriVechi(Instant cutoff, int batchSize);
+
+    /**
+     * Consultare paginata a jurnalului de audit (filtru optional dupa referinta).
+     */
+    org.springframework.data.domain.Page<AuditLogEntry> interogheazaAudit(String filter, org.springframework.data.domain.Pageable pageable);
+
+    /**
+     * Obtine o inregistrare de audit dupa ID.
+     */
+    java.util.Optional<AuditLogEntry> obtineAuditEntry(java.util.UUID id);
 }

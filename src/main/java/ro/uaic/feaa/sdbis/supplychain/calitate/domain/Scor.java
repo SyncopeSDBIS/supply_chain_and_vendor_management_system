@@ -8,8 +8,8 @@ import java.math.RoundingMode;
 import java.util.Objects;
 
 /**
- * Value Object pentru scorul lunar ponderat conform cerintelor OOAD:
- * 40% OTIF + 40% Calitate (100 - rata respingere) + 20% Pret.
+ * Value Object for weighted monthly score per OOAD requirements:
+ * 40% OTIF + 40% Quality (100 - rejection rate) + 20% Price.
  */
 @ValueObject
 @Embeddable
@@ -32,7 +32,7 @@ public final class Scor implements Serializable {
         Objects.requireNonNull(calitate, "calitate cannot be null");
         Objects.requireNonNull(pret, "pret cannot be null");
 
-        // 40% OTIF + 40% Calitate + 20% Pret
+        // 40% OTIF + 40% Quality + 20% Price
         BigDecimal v = otif.multiply(BigDecimal.valueOf(0.40))
             .add(calitate.multiply(BigDecimal.valueOf(0.40)))
             .add(pret.multiply(BigDecimal.valueOf(0.20)));

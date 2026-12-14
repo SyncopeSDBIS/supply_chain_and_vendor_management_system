@@ -8,10 +8,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
+import java.util.Currency;
 
 /**
- * Implementare a Serviciului de Calcul Financiar si Reconciliere Facturi (Sprint 2 - ADR-003).
- * Respecta izolarea pura de domeniu (ADR-011).
+ * Implementation of Financial Computation and Invoice Reconciliation Service (Sprint 2 - ADR-003).
+ * Complies with pure domain isolation (ADR-011).
  */
 @DomainComputationService
 public class ReconciliereComputationService implements IReconciliereComputationService {
@@ -78,12 +79,12 @@ public class ReconciliereComputationService implements IReconciliereComputationS
     }
 
     private void valideazaConsistentaValutara(List<FacturaFurnizor> facturi) {
-        java.util.Currency monedaBaza = null;
+        Currency monedaBaza = null;
         for (FacturaFurnizor f : facturi) {
             if (f.getStareFactura() == StareFactura.Anulata) {
                 continue;
             }
-            java.util.Currency m = f.getMoneda();
+            Currency m = f.getMoneda();
             if (monedaBaza == null) {
                 monedaBaza = m;
             } else if (!monedaBaza.equals(m)) {

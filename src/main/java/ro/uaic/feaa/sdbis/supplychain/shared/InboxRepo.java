@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Port pentru verificarea idempotentei la consumul evenimentelor (Idempotent Inbox pattern).
- * Suporta urmarirea per-consumer a procesarii fiecarui eveniment.
+ * Port for idempotency verification during event consumption (Idempotent Inbox pattern).
+ * Supports per-consumer tracking for event processing.
  */
 public interface InboxRepo {
     boolean existaEveniment(UUID eventId);
@@ -16,6 +16,7 @@ public interface InboxRepo {
 
     boolean incearcaInregistrare(UUID eventId);
     boolean incearcaInregistrare(String consumer, UUID eventId);
+    boolean incearcaInregistrareInTranzactie(String consumer, UUID eventId);
 
     int purgeProcessedEventsOlderThan(Instant cutoff);
 }

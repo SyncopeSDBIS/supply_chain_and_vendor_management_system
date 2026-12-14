@@ -7,14 +7,14 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Request DTO for supplier invoice registration with declarative Bean Validation constraints.
+ * Request DTO for supplier invoice registration with BigDecimal precision and Bean Validation.
  */
 public class InregistreazaFacturaRequest implements Serializable {
     private static final long serialVersionUID = 1L;
-
 
     @NotBlank(message = "Seria facturii este obligatorie")
     @Size(min = 1, max = 20, message = "Seria facturii trebuie sa contina intre 1 si 20 caractere")
@@ -43,23 +43,25 @@ public class InregistreazaFacturaRequest implements Serializable {
     @NotBlank(message = "Codul materialului este obligatoriu")
     private String materialCod;
 
+    @NotNull(message = "Cantitatea facturata este obligatorie")
     @Positive(message = "Cantitatea facturata trebuie sa fie strict pozitiva")
-    private double cantitate;
+    private BigDecimal cantitate;
 
     @NotBlank(message = "Unitatea de masura este obligatorie")
     private String unitate;
 
+    @NotNull(message = "Pretul unitar este obligatoriu")
     @PositiveOrZero(message = "Pretul unitar trebuie sa fie pozitiv sau zero")
-    private double pretUnitar;
+    private BigDecimal pretUnitar;
 
     @PositiveOrZero(message = "Cota TVA trebuie sa fie pozitiva sau zero")
-    private Double cotaTva = 0.19;
+    private BigDecimal cotaTva = new BigDecimal("0.19");
 
     public InregistreazaFacturaRequest() {}
 
     public InregistreazaFacturaRequest(String serie, String numar, String dataEmitere, String dataScadenta,
                                        UUID comandaId, UUID furnizorId, String moneda, String materialCod,
-                                       double cantitate, String unitate, double pretUnitar) {
+                                       BigDecimal cantitate, String unitate, BigDecimal pretUnitar) {
         this.serie = serie;
         this.numar = numar;
         this.dataEmitere = dataEmitere;
@@ -97,16 +99,15 @@ public class InregistreazaFacturaRequest implements Serializable {
     public String getMaterialCod() { return materialCod; }
     public void setMaterialCod(String materialCod) { this.materialCod = materialCod; }
 
-    public double getCantitate() { return cantitate; }
-    public void setCantitate(double cantitate) { this.cantitate = cantitate; }
+    public BigDecimal getCantitate() { return cantitate; }
+    public void setCantitate(BigDecimal cantitate) { this.cantitate = cantitate; }
 
     public String getUnitate() { return unitate; }
     public void setUnitate(String unitate) { this.unitate = unitate; }
 
-    public double getPretUnitar() { return pretUnitar; }
-    public void setPretUnitar(double pretUnitar) { this.pretUnitar = pretUnitar; }
+    public BigDecimal getPretUnitar() { return pretUnitar; }
+    public void setPretUnitar(BigDecimal pretUnitar) { this.pretUnitar = pretUnitar; }
 
-    public Double getCotaTva() { return cotaTva; }
-    public void setCotaTva(Double cotaTva) { this.cotaTva = cotaTva; }
+    public BigDecimal getCotaTva() { return cotaTva; }
+    public void setCotaTva(BigDecimal cotaTva) { this.cotaTva = cotaTva; }
 }
-

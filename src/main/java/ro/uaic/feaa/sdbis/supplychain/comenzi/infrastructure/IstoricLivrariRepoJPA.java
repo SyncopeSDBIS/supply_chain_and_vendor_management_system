@@ -45,7 +45,7 @@ public class IstoricLivrariRepoJPA extends AbstractRepositoryJPA<ComandaAprovizi
                 }
             }
         } catch (Exception ex) {
-            log.warn("[IstoricLivrari] Eroare la interogarea istoricului livrarilor pentru furnizorul {}: {}. Se utilizeaza valori implicite.",
+            log.warn("[DeliveryHistory] Error querying delivery history for supplier {}: {}. Default values applied.",
                     furnizorId != null ? furnizorId.getValue() : "null", ex.getMessage(), ex);
         }
 

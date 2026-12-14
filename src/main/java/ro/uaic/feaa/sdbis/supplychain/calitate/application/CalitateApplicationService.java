@@ -53,8 +53,15 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Application Service orchestrating use cases for the Quality & Supplier Management Bounded Context.
+ * <p>
+ * Manages supplier qualification workflows, ISO 2859-1 AQL inspection planning,
+ * non-conformance reporting (NCR), corrective actions (CAPA), and monthly vendor scorecards.
+ * </p>
+ */
 @Service
-@Transactional
+@Transactional(rollbackFor = Exception.class)
 @ApplicationService
 public class CalitateApplicationService implements ICalitateWorkflowService {
 
@@ -111,6 +118,13 @@ public class CalitateApplicationService implements ICalitateWorkflowService {
         jurnalAudit.inregistreazaAcces("ACTUALIZEAZA_PROFIL_FURNIZOR", "Furnizor: " + id.getValue());
     }
 
+    public void stergeFurnizor(IdFurnizor id) {
+        Furnizor f = furnizorRepo.findById(id)
+            .orElseThrow(() -> new NoSuchElementException("Furnizorul nu a fost gasit: " + id.getValue()));
+        furnizorRepo.delete(f);
+        jurnalAudit.inregistreazaAcces("STERGE_FURNIZOR", "Furnizor: " + id.getValue());
+    }
+
     public void calificaFurnizor(IdFurnizor id, String decizie, String motiv) {
         Furnizor f = furnizorRepo.findById(id)
             .orElseThrow(() -> new NoSuchElementException("Furnizorul nu a fost gasit: " + id.getValue()));
@@ -125,7 +139,7 @@ public class CalitateApplicationService implements ICalitateWorkflowService {
                     UUID.randomUUID(), Instant.now(), id, motiv
                 ));
             }
-            case "BLOCHEA" -> {
+            case "BLOCHEAZA" -> {
                 FurnizorBlocatEvent evt = f.blocheaza(motiv);
                 outboxRepo.saveEvent(evt);
                 outboxRepo.saveEvent(new FurnizorBlocatPublicEvent(
@@ -226,7 +240,7 @@ public class CalitateApplicationService implements ICalitateWorkflowService {
         FurnizorSuspendatEvent suspEvent = furn.inregistreazaRezultatInspectie(ins.getVerdict());
         furnizorRepo.save(furn);
 
-        if (ins.getVerdict() == Verdict.Neconforma) {
+        if (ins.getVerdict() != null && ins.getVerdict().esteNeconforma()) {
             RaportNeconformitate ncr = new RaportNeconformitate(UUID.randomUUID(), ins.getIdInspectie(), ins.getFurnizorId(), ins.getLotId());
             ncrRepo.add(ncr);
         }
@@ -244,8 +258,8 @@ public class CalitateApplicationService implements ICalitateWorkflowService {
             ins.getIdInspectie(),
             event.lotId(),
             event.comandaId(),
-            ins.getVerdict().name(),
-            ins.getVerdict() == Verdict.Conforma
+            ins.getVerdict() != null ? ins.getVerdict().name() : null,
+            ins.getVerdict() != null && ins.getVerdict().esteConforma()
         ));
         jurnalAudit.inregistreazaAcces("INREGISTRARE_VERDICT", "Inspectie: " + cmd.inspectieId() + " -> " + ins.getVerdict());
     }
@@ -291,6 +305,30 @@ public class CalitateApplicationService implements ICalitateWorkflowService {
         NCREscaladatEvent evt = ncr.escaladeaza();
         ncrRepo.save(ncr);
         outboxRepo.saveEvent(evt);
+    }
+
+    public void redeschideNCR(UUID ncrId, String motiv) {
+        RaportNeconformitate ncr = ncrRepo.findById(ncrId)
+            .orElseThrow(() -> new NoSuchElementException("NCR nu a fost gasit: " + ncrId));
+        ncr.redeschideAnaliza(motiv);
+        ncrRepo.save(ncr);
+        jurnalAudit.inregistreazaAcces("REDESCHIDE_NCR", "NCR: " + ncrId + " Motiv: " + (motiv != null ? motiv : "N/A"));
+    }
+
+    public void anuleazaNCR(UUID ncrId, String motiv) {
+        RaportNeconformitate ncr = ncrRepo.findById(ncrId)
+            .orElseThrow(() -> new NoSuchElementException("NCR nu a fost gasit: " + ncrId));
+        ncr.anuleaza(motiv);
+        ncrRepo.save(ncr);
+        jurnalAudit.inregistreazaAcces("ANULEAZA_NCR", "NCR: " + ncrId + " Motiv: " + (motiv != null ? motiv : "N/A"));
+    }
+
+    public void reactiveazaFurnizor(IdFurnizor furnizorId, String motiv) {
+        Furnizor f = furnizorRepo.findById(furnizorId)
+            .orElseThrow(() -> new NoSuchElementException("Furnizorul nu a fost gasit: " + furnizorId));
+        f.reactiveazaPentruEvaluare(motiv);
+        furnizorRepo.save(f);
+        jurnalAudit.inregistreazaAcces("REACTIVEAZA_FURNIZOR", "Furnizor: " + furnizorId + " Motiv: " + (motiv != null ? motiv : "Re-evaluare AVL"));
     }
 
     @Transactional

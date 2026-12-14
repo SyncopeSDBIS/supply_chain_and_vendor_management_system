@@ -3,7 +3,7 @@ package ro.uaic.feaa.sdbis.supplychain.comenzi.application.command;
 import ro.uaic.feaa.sdbis.supplychain.shared.IdComanda;
 
 /**
- * Comanda pentru stergerea/anularea unei comenzi din sistem inainte de lansare (UC3).
+ * Command for deleting/cancelling an order prior to dispatch (UC3).
  */
 public record StergeComandaCommand(
     IdComanda comandaId,

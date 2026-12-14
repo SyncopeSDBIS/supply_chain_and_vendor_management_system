@@ -33,12 +33,12 @@ public class WorkflowRulesTest {
         IdLot lot1 = comanda.planificaLot("LOT-01", mat, Cantitate.of(40.0, "TO"), LocalDate.now(), LocalDate.now().plusYears(1));
         IdLot lot2 = comanda.planificaLot("LOT-02", mat, Cantitate.of(60.0, "TO"), LocalDate.now(), LocalDate.now().plusYears(1));
 
-        // lot1 is received -> comanda devine ReceptionatPartial
+        // lot1 is received -> order becomes ReceptionatPartial
         comanda.inregistreazaExpediere("DHL", "AWB123", Collections.singleton(lot1));
         comanda.inregistreazaReceptie(lot1, Cantitate.of(40.0, "TO"));
         assertEquals(StareComanda.ReceptionatPartial, comanda.getStareComanda());
 
-        // Cascading Cancellation: lot1 remains SositInDepozit, lot2 is cancelled, comanda devine Anulat
+        // Cascading Cancellation: lot1 remains SositInDepozit, lot2 is cancelled, order becomes Anulat
         ComandaAnulataEvent event = comanda.anuleazaComanda();
         assertNotNull(event);
         assertEquals(StareComanda.Anulat, comanda.getStareComanda());
@@ -48,14 +48,14 @@ public class WorkflowRulesTest {
         assertEquals(StareLot.SositInDepozit, l1.getStareLot(), "Received lot must remain SositInDepozit");
         assertEquals(StareLot.Anulat, l2.getStareLot(), "Unreceived lot must be Anulat");
 
-        // FIX DDD-05: Comanda in stare terminala (Anulat) nu mai poate fi anulata din nou
+        // FIX DDD-05: Order in terminal state (Anulat) cannot be cancelled again
         assertThrows(IllegalStateException.class, comanda::anuleazaComanda,
                 "Comanda deja anulata nu mai poate fi anulata");
     }
 
     @Test
     @DisplayName("Order state derived from reception: ReceptionatPartial vs Receptionat")
-    void testOrderReceptionTransitions() {
+    void testOrderReceptieTransitions() {
         CodMaterial mat = CodMaterial.of("LEMN-01");
         LinieComanda linie = new LinieComanda(mat, Cantitate.of(100.0, "MC"), PretUnitar.of(200.0, "RON"));
         ComandaAprovizionare comanda = new ComandaAprovizionare(

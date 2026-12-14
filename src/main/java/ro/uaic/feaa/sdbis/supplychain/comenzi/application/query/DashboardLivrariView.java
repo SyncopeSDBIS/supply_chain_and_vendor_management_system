@@ -14,7 +14,7 @@ public record DashboardLivrariView(
     LocalDate dataLivrareCeruta,
     LocalDate dataLivrarePromisa,
     LocalDate dataLivrareEstimata,
-    LocalDate dataReceptieEfectiva,
+    LocalDate dataReceptionEfectiva,
     BigDecimal totalCantitateComandata,
     BigDecimal totalCantitateReceptionata,
     BigDecimal totalCantitateRamasa,

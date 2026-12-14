@@ -7,8 +7,8 @@ import ro.uaic.feaa.sdbis.supplychain.shared.Perioada;
 import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainValidationService;
 
 /**
- * Contract pentru Serviciul de Validare a Domeniului Calitate & Furnizori (ADR-003).
- * Trateaza reguli de business pentru inspectii AQL, conformitate furnizori si alocari inspectori.
+ * Contract for Quality & Supplier Domain Validation Service (ADR-003).
+ * Handles business rules for AQL inspections, supplier compliance, and inspector allocations.
  */
 @DomainValidationService
 public interface ICalitateValidationService {
@@ -24,7 +24,7 @@ public interface ICalitateValidationService {
     void valideazaInspectieProgramata(InspectieCalitate inspectie, Perioada valabilitateCertificareInspector);
 
     /**
-     * Valideaza profilul si cerintele minime de conformitate ale unui furnizor.
+     * Validates supplier profile and baseline compliance criteria.
      */
     void valideazaFurnizor(Furnizor furnizor);
 }

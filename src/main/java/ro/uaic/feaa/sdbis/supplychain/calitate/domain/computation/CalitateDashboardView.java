@@ -5,7 +5,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.ValueObject;
 import java.io.Serializable;
 
 /**
- * Entity View Computation: Proiectie dashboard pentru calitatea furnizorilor si inspectii (Sprint 2 - ADR-003).
+ * Entity View Computation: Dashboard projection for supplier quality and inspections (Sprint 2 - ADR-003).
  */
 @ValueObject
 public record CalitateDashboardView(

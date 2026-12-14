@@ -11,7 +11,7 @@ import java.math.RoundingMode;
 import java.util.Objects;
 
 /**
- * Value Object pentru verificarea incadrarii in toleranta de reconciliere (+-
+ * Value Object for verifying adherence to reconciliation tolerance (+-
  * procent).
  */
 @ValueObject
@@ -28,7 +28,7 @@ public final class Toleranta implements Serializable {
     @Column(name = "procent_toleranta", nullable = false, precision = 5, scale = 2)
     private BigDecimal procent;
 
-    // Modificat in protected pentru a fi accesibil doar pentru JPA/Hibernate
+    // Modified to protected to be accessible exclusively by JPA/Hibernate
     protected Toleranta() {
         this.procent = DEFAULT_PROCENT;
     }
@@ -77,7 +77,7 @@ public final class Toleranta implements Serializable {
 
     @Override
     public int hashCode() {
-        // Obținem o valoare standardizată pentru a asigura consistența hash-ului
+        // Obtains a standardized value to ensure hash consistency
         // indiferent de scală
         return Objects.hash(procent.stripTrailingZeros());
     }

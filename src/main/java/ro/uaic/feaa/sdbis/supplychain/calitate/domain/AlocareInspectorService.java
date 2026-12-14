@@ -5,7 +5,7 @@ import ro.uaic.feaa.sdbis.supplychain.shared.annotation.DomainService;
 import java.util.Objects;
 
 /**
- * Domain Service pentru validarea si alocarea inspectorului de calitate conform disponibilitatii si certificarii (Figura 20).
+ * Domain Service for validating and allocating quality inspectors based on availability and certification (Figure 20).
  */
 @DomainService
 public class AlocareInspectorService {

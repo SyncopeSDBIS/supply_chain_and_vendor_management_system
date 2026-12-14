@@ -7,8 +7,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip DDD pentru o radacina de agregat (Aggregate Root).
- * Punctul unic de acces si control al tranzactiilor si invarianților pentru un cluster de entitati.
+ * DDD stereotype for an aggregate root (Aggregate Root).
+ * Single access and control point for transactions and invariants across an entity cluster.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

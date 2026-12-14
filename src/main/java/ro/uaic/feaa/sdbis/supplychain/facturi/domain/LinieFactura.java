@@ -45,7 +45,7 @@ public class LinieFactura implements Serializable {
     @DecimalMin(value = "0.00")
     @DecimalMax(value = "1.00")
     @Column(name = "cota_tva", nullable = false, precision = 5, scale = 2)
-    private BigDecimal cotaTVA; // ex 0.19 pentru 19%
+    private BigDecimal cotaTVA; // e.g. 0.19 for 19%
 
     protected LinieFactura() {}
 

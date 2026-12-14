@@ -6,7 +6,7 @@ import java.io.Serializable;
 import java.time.Instant;
 
 /**
- * DTO puternic tipizat pentru raspunsurile endpoint-urilor de Webhook financiar (FIX REST-02).
+ * Strongly-typed DTO for financial Webhook endpoint responses (FIX REST-02).
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WebhookResponseDTO(

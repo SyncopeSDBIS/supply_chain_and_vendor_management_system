@@ -66,7 +66,7 @@ public class StripeWebhookIntegrationTest {
 
         String signature = generateSignature(webhookPayload);
 
-        // Deoarece ordinul 0000... nu exista in baza, webhook-ul trateaza exceptia elegant fara 500
+        // Because order 0000... does not exist in DB, webhook handles exception gracefully without 500
         mockMvc.perform(post("/api/webhooks/stripe")
                         .header("Stripe-Signature", signature)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -76,7 +76,7 @@ public class StripeWebhookIntegrationTest {
     }
 
     @Test
-    @DisplayName("Webhook Stripe: Eveniment irelevant este ignorat cu 200 OK")
+    @DisplayName("Stripe Webhook: Irrelevant event ignored with 200 OK")
     void testIgnoredStripeEvent() throws Exception {
         String ignoredPayload = """
             {
@@ -102,7 +102,7 @@ public class StripeWebhookIntegrationTest {
     }
 
     @Test
-    @DisplayName("SEC-01: Cererea catre Webhook fara Stripe-Signature este respinsa strict cu HTTP 400")
+    @DisplayName("SEC-01: Webhook request without Stripe-Signature strictly rejected with HTTP 400")
     void testMissingStripeSignatureRejected() throws Exception {
         String payload = "{\"id\":\"evt_1\",\"type\":\"payment_intent.succeeded\"}";
         mockMvc.perform(post("/api/webhooks/stripe")

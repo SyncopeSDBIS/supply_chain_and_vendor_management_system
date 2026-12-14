@@ -1,6 +1,10 @@
 package ro.uaic.feaa.sdbis.supplychain.facturi.infrastructure;
 
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 import ro.uaic.feaa.sdbis.supplychain.facturi.application.port.IStripeConfigPort;
 
@@ -8,10 +12,32 @@ import ro.uaic.feaa.sdbis.supplychain.facturi.application.port.IStripeConfigPort
 @ConfigurationProperties(prefix = "stripe")
 public class StripeProperties implements IStripeConfigPort {
 
-    private String apiKey = "sk_test_mock_sandbox_key_12345";
-    private String webhookSecret = "whsec_mock_sandbox_secret_12345";
+    // FIX CODE-SMELL-01 / CRIT-04: Secrets injected via env/config; never hardcoded mock fallbacks.
+    private String apiKey = "";
+    private String webhookSecret = "";
     private String currency = "eur";
-    private boolean simulationMode = true;
+    private boolean simulationMode = false;
+
+    @Autowired(required = false)
+    private Environment environment;
+
+    @PostConstruct
+    public void validateConfiguration() {
+        if (environment != null && environment.acceptsProfiles(Profiles.of("prod"))) {
+            if (simulationMode) {
+                throw new IllegalStateException(
+                        "FATAL [CRIT-04]: stripe.simulation-mode=true este strict interzis in profilul 'prod'.");
+            }
+            if (apiKey == null || apiKey.isBlank() || apiKey.contains("mock_")) {
+                throw new IllegalStateException(
+                        "FATAL [CRIT-04]: STRIPE_API_KEY valid este obligatoriu in profilul 'prod'.");
+            }
+            if (webhookSecret == null || webhookSecret.isBlank() || webhookSecret.contains("mock_")) {
+                throw new IllegalStateException(
+                        "FATAL [CRIT-04]: STRIPE_WEBHOOK_SECRET valid este obligatoriu in profilul 'prod'.");
+            }
+        }
+    }
 
     public String getApiKey() {
         return apiKey;

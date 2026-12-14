@@ -1,5 +1,7 @@
 package ro.uaic.feaa.sdbis.supplychain.comenzi.application;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,14 +56,29 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.Collection;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.nio.charset.StandardCharsets;
 
+/**
+ * Application Service orchestrating use cases for the Procurement Order Management Bounded Context.
+ * <p>
+ * Coordinates order creation, multi-level Four-Eyes approvals, batch lot planning,
+ * shipment tracking, and goods reception while enforcing domain invariants and publishing events to the Outbox.
+ * </p>
+ */
 @Service
-@Transactional
+@Transactional(rollbackFor = Exception.class)
 @ApplicationService
 public class ComandaApplicationService implements IComandaWorkflowService {
+
+    private static final Logger log = LoggerFactory.getLogger(ComandaApplicationService.class);
 
     private final ComandaRepo comandaRepo;
     private final IstoricLivrariRepo istoricRepo;
@@ -121,6 +138,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
 
     public void editeazaComanda(IdComanda id, LocalDate dataNoua, String depozitNou) {
         ComandaAprovizionare comanda = gasesteComanda(id);
+        validaProprietateCumparator(comanda);
         comanda.actualizeazaDetalii(dataNoua, depozitNou);
         comandaRepo.save(comanda);
         jurnalAudit.inregistreazaAcces("EDITEAZA_COMANDA", "Comanda: " + comanda.getNumarComanda());
@@ -128,6 +146,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
 
     public void stergeComanda(IdComanda id) {
         ComandaAprovizionare comanda = gasesteComanda(id);
+        validaProprietateCumparator(comanda);
         if (comanda.getStareComanda() != StareComanda.Solicitat && comanda.getStareComanda() != StareComanda.Refuzat) {
             throw new IllegalStateException("Nu se poate sterge o comanda in starea: " + comanda.getStareComanda());
         }
@@ -137,6 +156,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
 
     public void confirmaComanda(ConfirmaComandaCommand cmd) {
         ComandaAprovizionare comanda = gasesteComanda(cmd.comandaId());
+        validaProprietateFurnizor(comanda);
         comanda.confirma(cmd.dataPromisa());
         comandaRepo.save(comanda);
         ComandaConfirmataPublicEvent publicEvent = new ComandaConfirmataPublicEvent(
@@ -148,6 +168,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
 
     public void refuzaComanda(IdComanda id) {
         ComandaAprovizionare comanda = gasesteComanda(id);
+        validaProprietateFurnizor(comanda);
         comanda.refuza();
         comandaRepo.save(comanda);
         ComandaRefuzataPublicEvent publicEvent = new ComandaRefuzataPublicEvent(
@@ -159,6 +180,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
 
     public void inregistreazaExpediere(InregistreazaExpediereCommand cmd) {
         ComandaAprovizionare comanda = gasesteComanda(cmd.comandaId());
+        validaProprietateFurnizor(comanda);
         comanda.inregistreazaExpediere(cmd.transportator(), cmd.awb(), cmd.loturi());
         comandaRepo.save(comanda);
         Set<UUID> lotUuids = cmd.loturi() != null
@@ -189,6 +211,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
 
     public void anuleazaComanda(AnuleazaComandaCommand cmd) {
         ComandaAprovizionare comanda = gasesteComanda(cmd.comandaId());
+        validaProprietateCumparator(comanda);
         ComandaAnulataEvent event = comanda.anuleazaComanda();
         comandaRepo.save(comanda);
         eventPublisher.saveInternalEvent(event);
@@ -198,6 +221,96 @@ public class ComandaApplicationService implements IComandaWorkflowService {
         );
         eventPublisher.publishEvent(publicEvent);
         jurnalAudit.inregistreazaAcces("ANULEAZA_COMANDA", "Comanda: " + comanda.getNumarComanda() + " Motiv: " + motiv);
+    }
+
+    public void returneazaLaDraft(IdComanda id, String motiv) {
+        ComandaAprovizionare comanda = gasesteComanda(id);
+        validaProprietateCumparator(comanda);
+        comanda.returneazaLaDraft();
+        comandaRepo.save(comanda);
+        jurnalAudit.inregistreazaAcces("RETURNEAZA_COMANDA_DRAFT",
+                "Comanda: " + comanda.getNumarComanda() + " Motiv: " + (motiv != null ? motiv : "Revision requested"));
+    }
+
+    @Transactional
+    public void stergeLinieComanda(IdComanda id, String codMaterial) {
+        if (codMaterial == null || codMaterial.isBlank()) {
+            throw new IllegalArgumentException("Codul materialului este obligatoriu.");
+        }
+        ComandaAprovizionare comanda = gasesteComanda(id);
+        validaProprietateCumparator(comanda);
+        if (comanda.getStareComanda() != StareComanda.Solicitat && comanda.getStareComanda() != StareComanda.Aprobat) {
+            throw new IllegalStateException("Liniile unei comenzi nu mai pot fi modificate in starea: " + comanda.getStareComanda());
+        }
+        if (comanda.getLinii().size() <= 1) {
+            throw new IllegalArgumentException("O comanda trebuie sa contina cel putin o linie de produse.");
+        }
+        String normalizedCode = codMaterial.trim();
+        boolean removed = comanda.getLinii().removeIf(l -> l.getMaterial().getCod().equalsIgnoreCase(normalizedCode));
+        if (!removed) {
+            throw new NoSuchElementException("Linia pentru materialul '" + normalizedCode + "' nu a fost gasita pe comanda " + id.getValue());
+        }
+        comandaRepo.save(comanda);
+        jurnalAudit.inregistreazaAcces("STERGE_LINIE_COMANDA",
+                "Comanda: " + comanda.getNumarComanda() + " Material eliminat: " + normalizedCode);
+    }
+
+    private void validaProprietateCumparator(ComandaAprovizionare comanda) {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Acces interzis: Autentificare obligatorie pentru operatiuni pe comanda.");
+        }
+        boolean isAdmin = auth.getAuthorities().stream().anyMatch(a ->
+                "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority()));
+        if (isAdmin) {
+            return;
+        }
+
+        String principalName = auth.getName();
+        UUID callerId = null;
+        try {
+            callerId = UUID.fromString(principalName);
+        } catch (IllegalArgumentException ignored) {
+            callerId = UUID.nameUUIDFromBytes(principalName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        if (comanda.getCumparatorId() != null && !comanda.getCumparatorId().equals(callerId)
+                && !principalName.equalsIgnoreCase(comanda.getCumparatorId().toString())) {
+            log.warn("[IDOR Alert] Utilizatorul '{}' a incercat sa modifice comanda apartinand cumparatorului '{}'",
+                    principalName, comanda.getCumparatorId());
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Acces interzis: Comanda nu apartine utilizatorului curent (protectie IDOR/BOLA).");
+        }
+    }
+
+    private void validaProprietateFurnizor(ComandaAprovizionare comanda) {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Acces interzis: Autentificare obligatorie pentru operatiunile furnizorului.");
+        }
+        boolean isAdmin = auth.getAuthorities().stream().anyMatch(a ->
+                "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority()));
+        if (isAdmin) {
+            return;
+        }
+
+        String principalName = auth.getName();
+        UUID callerId = null;
+        try {
+            callerId = UUID.fromString(principalName);
+        } catch (IllegalArgumentException ignored) {
+            callerId = UUID.nameUUIDFromBytes(principalName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        if (comanda.getFurnizorId() != null && !comanda.getFurnizorId().getValue().equals(callerId)
+                && !principalName.equalsIgnoreCase(comanda.getFurnizorId().getValue().toString())) {
+            log.warn("[IDOR Alert] Utilizatorul '{}' a incercat sa confirme/refuze comanda apartinand furnizorului '{}'",
+                    principalName, comanda.getFurnizorId().getValue());
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Acces interzis: Comanda este adresata unui alt furnizor (protectie IDOR/BOLA).");
+        }
     }
 
     public void estimeazaDataLivrare(IdComanda id) {
@@ -301,8 +414,8 @@ public class ComandaApplicationService implements IComandaWorkflowService {
         BigDecimal valoareTotala = comanda.calculeazaTotal();
         NivelAprobare nivelNecesar = politicaAprobare.determinaNivelNecesar(valoareTotala);
 
-        org.springframework.security.core.Authentication auth =
-                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Authentication auth =
+                SecurityContextHolder.getContext().getAuthentication();
 
         UUID approverId;
         NivelAprobare nivelAprobare;
@@ -312,38 +425,39 @@ public class ComandaApplicationService implements IComandaWorkflowService {
             try {
                 approverId = UUID.fromString(principalName);
             } catch (Exception ex) {
-                approverId = UUID.nameUUIDFromBytes(principalName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                approverId = UUID.nameUUIDFromBytes(principalName.getBytes(StandardCharsets.UTF_8));
             }
             nivelAprobare = determinaNivelDinAutoritati(auth.getAuthorities(), nivelNecesar);
         } else {
-            // FIX DDD-F02: In absenta contextului de securitate, se genereaza un approver distinct de cumparator
-            approverId = UUID.randomUUID();
-            nivelAprobare = nivelNecesar;
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Acces interzis: Autentificare obligatorie pentru aprobarea comenzii.");
         }
 
-        valideazaSiAproba(id, approverId, nivelAprobare);
+        valideazaSiAprobaIntern(id, approverId, nivelAprobare);
     }
 
     private NivelAprobare determinaNivelDinAutoritati(
-            java.util.Collection<? extends org.springframework.security.core.GrantedAuthority> authorities,
+            Collection<? extends GrantedAuthority> authorities,
             NivelAprobare fallback) {
         if (authorities == null || authorities.isEmpty()) return fallback;
-        for (org.springframework.security.core.GrantedAuthority a : authorities) {
+        for (GrantedAuthority a : authorities) {
             String role = a.getAuthority();
-            if ("ROLE_DIRECTOR_GENERAL".equals(role) || "ROLE_ADMIN".equals(role) || "ROLE_CFO".equals(role)) {
+            if ("ROLE_ADMIN".equalsIgnoreCase(role)) {
                 return NivelAprobare.DIRECTOR_GENERAL;
-            } else if ("ROLE_MANAGER_DEPARTAMENT".equals(role) || "ROLE_MANAGER_ACHIZITII".equals(role)) {
+            } else if ("ROLE_PROCUREMENT".equalsIgnoreCase(role)) {
                 return NivelAprobare.MANAGER_DEPARTAMENT;
-            } else if ("ROLE_RESPONSABIL_ACHIZITII".equals(role) || "ROLE_BUYER".equals(role)) {
-                return NivelAprobare.RESPONSABIL_ACHIZITII;
             }
         }
         return fallback;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void valideazaSiAproba(IdComanda id, UUID utilizatorId, NivelAprobare nivelUtilizator) {
+        valideazaSiAprobaIntern(id, utilizatorId, nivelUtilizator);
+    }
+
+    private void valideazaSiAprobaIntern(IdComanda id, UUID utilizatorId, NivelAprobare nivelUtilizator) {
         ComandaAprovizionare comanda = gasesteComanda(id);
 
         if (comanda.getStareComanda() != StareComanda.Solicitat) {
@@ -368,7 +482,7 @@ public class ComandaApplicationService implements IComandaWorkflowService {
                     " in valoare de " + valoareTotala + " RON (nivel minim necesar: " + nivelNecesar + ")");
         }
 
-        // FIX DDD-F02: Four-Eyes Principle pentru comenzi peste pragul de baza (10.000 RON)
+        // FIX DDD-F02: Four-Eyes Principle for orders exceeding base threshold (10,000 RON)
         if (valoareTotala.compareTo(BigDecimal.valueOf(10000)) > 0) {
             if (utilizatorId != null && utilizatorId.equals(comanda.getCumparatorId())) {
                 throw new SecurityException("Incalcarea principiului celor patru ochi (Four-Eyes Principle): Cumparatorul " +
@@ -418,6 +532,6 @@ public class ComandaApplicationService implements IComandaWorkflowService {
 
     private ComandaAprovizionare gasesteComanda(IdComanda id) {
         return comandaRepo.findById(id)
-            .orElseThrow(() -> new IllegalArgumentException("Comanda nu a fost gasita: " + id.getValue()));
+            .orElseThrow(() -> new NoSuchElementException("Comanda nu a fost gasita: " + id.getValue()));
     }
 }

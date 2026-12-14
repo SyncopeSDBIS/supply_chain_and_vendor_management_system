@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Stereotip semantic pentru servicii de validare (Validation Service conform cerințelor din Sprint 2 / SOA).
+ * Semantic stereotype for validation services (Validation Service per Sprint 2 / SOA requirements).
  * Marchează contractele și implementările serviciilor de validare a regulilor de business.
  */
 @Target(ElementType.TYPE)

@@ -3,6 +3,8 @@ package ro.uaic.feaa.sdbis.supplychain.comenzi.infrastructure.listener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import ro.uaic.feaa.sdbis.supplychain.calitate.api.ICalitateModuleApi;
@@ -29,26 +31,23 @@ public class ComandaReceptieEventListener {
         this.inboxRepo = inboxRepo;
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onComandaReceptionata(ComandaReceptionataEvent event) {
-        if (!inboxRepo.incearcaInregistrare(CONSUMER_ID, event.eventId())) {
+        if (!inboxRepo.incearcaInregistrareInTranzactie(CONSUMER_ID, event.eventId())) {
             log.info("[ComandaReceptieEventListener] Event {} already claimed/processed, skipping.", event.eventId());
             return;
         }
 
-        try {
-            UUID furnizorId = event.furnizorId() != null ? event.furnizorId().getValue() : null;
-            UUID inspectieId = calitateApi.programeazaInspectie(
-                event.lotId().getValue(),
-                event.comandaId().getValue(),
-                furnizorId,
-                event.material().getCod()
-            );
+        UUID furnizorId = event.furnizorId() != null ? event.furnizorId().getValue() : null;
+        UUID inspectieId = calitateApi.programeazaInspectie(
+            event.lotId().getValue(),
+            event.comandaId().getValue(),
+            furnizorId,
+            event.material().getCod()
+        );
 
-            log.info("[ComandaReceptieEventListener] Triggered inspection {} for lot {} from order {}",
-                inspectieId, event.lotId().getValue(), event.comandaId().getValue());
-        } catch (Exception ex) {
-            log.error("[ComandaReceptieEventListener] Error triggering inspection for event {}: {}", event.eventId(), ex.getMessage(), ex);
-        }
+        log.info("[ComandaReceptieEventListener] Triggered inspection {} for lot {} from order {}",
+            inspectieId, event.lotId().getValue(), event.comandaId().getValue());
     }
 }
