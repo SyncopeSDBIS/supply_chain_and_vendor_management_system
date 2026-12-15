@@ -2,12 +2,18 @@ package ro.uaic.feaa.sdbis.supplychain.shared.fx;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import ro.uaic.feaa.sdbis.supplychain.shared.resilience.ResilienceConfig;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
@@ -62,6 +68,8 @@ public class ExchangeRateService {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final ObjectProvider<FxRateRepository> fxRateRepositoryProvider;
+    private final CircuitBreakerRegistry circuitBreakerRegistry;
+    private final RetryRegistry retryRegistry;
     private final boolean onlineEnabled;
     private final BigDecimal fallbackEurToRon;
     private final BigDecimal fallbackUsdToRon;
@@ -109,13 +117,27 @@ public class ExchangeRateService {
             BigDecimal fallbackEurToRon,
             BigDecimal fallbackUsdToRon,
             BigDecimal fallbackGbpToRon) {
-        this(objectMapper, null, true, fallbackEurToRon, fallbackUsdToRon, fallbackGbpToRon, new BigDecimal("5.2800"));
+        this(objectMapper, null, null, null, true, fallbackEurToRon, fallbackUsdToRon, fallbackGbpToRon, new BigDecimal("5.7485"));
+    }
+
+    public ExchangeRateService(
+            ObjectMapper objectMapper,
+            ObjectProvider<FxRateRepository> fxRateRepositoryProvider,
+            boolean onlineEnabled,
+            BigDecimal fallbackEurToRon,
+            BigDecimal fallbackUsdToRon,
+            BigDecimal fallbackGbpToRon,
+            BigDecimal fallbackChfToRon) {
+        this(objectMapper, fxRateRepositoryProvider, null, null, onlineEnabled,
+                fallbackEurToRon, fallbackUsdToRon, fallbackGbpToRon, fallbackChfToRon);
     }
 
     @Autowired
     public ExchangeRateService(
             ObjectMapper objectMapper,
             @Autowired(required = false) ObjectProvider<FxRateRepository> fxRateRepositoryProvider,
+            @Autowired(required = false) CircuitBreakerRegistry circuitBreakerRegistry,
+            @Autowired(required = false) RetryRegistry retryRegistry,
             @Value("${supplychain.fx.online-enabled:true}") boolean onlineEnabled,
             @Value("${supplychain.fx.fallback.eur-ron:5.3487}") BigDecimal fallbackEurToRon,
             @Value("${supplychain.fx.fallback.usd-ron:4.9698}") BigDecimal fallbackUsdToRon,
@@ -123,6 +145,8 @@ public class ExchangeRateService {
             @Value("${supplychain.fx.fallback.chf-ron:5.7485}") BigDecimal fallbackChfToRon) {
         this.objectMapper = objectMapper;
         this.fxRateRepositoryProvider = fxRateRepositoryProvider;
+        this.circuitBreakerRegistry = circuitBreakerRegistry;
+        this.retryRegistry = retryRegistry;
         this.onlineEnabled = onlineEnabled;
         this.fallbackEurToRon = fallbackEurToRon;
         this.fallbackUsdToRon = fallbackUsdToRon;
@@ -378,7 +402,7 @@ public class ExchangeRateService {
     }
 
     private Optional<CachedRates> fetchFromBnrXml() {
-        try {
+        return executeResilientFetch(ResilienceConfig.CB_FX_BNR, () -> {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BNR_XML_URL))
                     .timeout(Duration.ofSeconds(4))
@@ -388,14 +412,12 @@ public class ExchangeRateService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 200 && response.body() != null && !response.body().isBlank()) {
-                return parseBnrXml(response.body());
+            if (response.statusCode() != 200 || response.body() == null || response.body().isBlank()) {
+                throw new IllegalStateException("BNR XML returned HTTP " + response.statusCode());
             }
-            log.warn("[FX] BNR XML returned HTTP {}", response.statusCode());
-        } catch (Exception ex) {
-            log.warn("[FX] BNR XML fetch failed ({}); failing over to ECB/Frankfurter.", ex.getMessage());
-        }
-        return Optional.empty();
+            return parseBnrXml(response.body())
+                    .orElseThrow(() -> new IllegalStateException("BNR XML payload did not contain valid EUR/USD rates"));
+        }, "BNR XML");
     }
 
     /**
@@ -470,7 +492,7 @@ public class ExchangeRateService {
     }
 
     private Optional<CachedRates> fetchFromFrankfurter() {
-        try {
+        return executeResilientFetch(ResilienceConfig.CB_FX_FRANKFURTER, () -> {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(FRANKFURTER_URL))
                     .timeout(Duration.ofSeconds(4))
@@ -480,12 +502,51 @@ public class ExchangeRateService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 200 && response.body() != null && !response.body().isBlank()) {
-                return parseFrankfurterJson(response.body());
+            if (response.statusCode() != 200 || response.body() == null || response.body().isBlank()) {
+                throw new IllegalStateException("ECB/Frankfurter returned HTTP " + response.statusCode());
             }
-            log.warn("[FX] ECB/Frankfurter returned HTTP {}", response.statusCode());
+            return parseFrankfurterJson(response.body())
+                    .orElseThrow(() -> new IllegalStateException("ECB/Frankfurter JSON did not contain valid EUR/USD rates"));
+        }, "ECB/Frankfurter");
+    }
+
+    @FunctionalInterface
+    private interface CheckedRatesSupplier {
+        CachedRates get() throws Exception;
+    }
+
+    private Optional<CachedRates> executeResilientFetch(String cbName, CheckedRatesSupplier supplier, String label) {
+        try {
+            CheckedRatesSupplier decorated = supplier;
+            if (retryRegistry != null) {
+                Retry retry = retryRegistry.retry(ResilienceConfig.RETRY_FX_PROVIDER);
+                CheckedRatesSupplier base = decorated;
+                decorated = () -> {
+                    try {
+                        return retry.executeCheckedSupplier(base::get);
+                    } catch (Throwable t) {
+                        if (t instanceof Exception ex) throw ex;
+                        throw new RuntimeException(t);
+                    }
+                };
+            }
+            if (circuitBreakerRegistry != null) {
+                CircuitBreaker cb = circuitBreakerRegistry.circuitBreaker(cbName);
+                CheckedRatesSupplier base = decorated;
+                decorated = () -> {
+                    try {
+                        return cb.executeCheckedSupplier(base::get);
+                    } catch (Throwable t) {
+                        if (t instanceof Exception ex) throw ex;
+                        throw new RuntimeException(t);
+                    }
+                };
+            }
+            return Optional.ofNullable(decorated.get());
+        } catch (CallNotPermittedException ex) {
+            log.warn("[FX] Circuit breaker '{}' is OPEN — fast-failing {} without waiting for timeout.", cbName, label);
         } catch (Exception ex) {
-            log.warn("[FX] ECB/Frankfurter fetch failed: {}", ex.getMessage());
+            log.warn("[FX] {} fetch failed ({}); failing over.", label, ex.getMessage());
         }
         return Optional.empty();
     }

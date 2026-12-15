@@ -4,6 +4,11 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCreateParams;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryRegistry;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -29,6 +34,7 @@ import ro.uaic.feaa.sdbis.supplychain.facturi.domain.StareOrdinPlata;
 import ro.uaic.feaa.sdbis.supplychain.facturi.domain.Suma;
 import ro.uaic.feaa.sdbis.supplychain.shared.IJurnalAudit;
 import ro.uaic.feaa.sdbis.supplychain.shared.fx.ExchangeRateService;
+import ro.uaic.feaa.sdbis.supplychain.shared.resilience.ResilienceConfig;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -54,12 +60,14 @@ public class StripePaymentsV1Ctrl {
     private final IJurnalAudit jurnalAudit;
     private final TransactionTemplate transactionTemplate;
     private final ExchangeRateService exchangeRateService;
+    private final CircuitBreakerRegistry circuitBreakerRegistry;
+    private final RetryRegistry retryRegistry;
 
     public StripePaymentsV1Ctrl(OrdinPlataRepo ordinRepo,
                                 FacturaApplicationService facturaService,
                                 IStripeConfigPort stripeConfig,
                                 IJurnalAudit jurnalAudit) {
-        this(ordinRepo, facturaService, stripeConfig, jurnalAudit, null, null);
+        this(ordinRepo, facturaService, stripeConfig, jurnalAudit, null, null, null, null);
     }
 
     @Autowired
@@ -68,13 +76,17 @@ public class StripePaymentsV1Ctrl {
                                 IStripeConfigPort stripeConfig,
                                 IJurnalAudit jurnalAudit,
                                 @Autowired(required = false) PlatformTransactionManager transactionManager,
-                                @Autowired(required = false) ExchangeRateService exchangeRateService) {
+                                @Autowired(required = false) ExchangeRateService exchangeRateService,
+                                @Autowired(required = false) CircuitBreakerRegistry circuitBreakerRegistry,
+                                @Autowired(required = false) RetryRegistry retryRegistry) {
         this.ordinRepo = ordinRepo;
         this.facturaService = facturaService;
         this.stripeConfig = stripeConfig;
         this.jurnalAudit = jurnalAudit;
         this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
         this.exchangeRateService = exchangeRateService;
+        this.circuitBreakerRegistry = circuitBreakerRegistry;
+        this.retryRegistry = retryRegistry;
     }
 
     public record CreateIntentRequest(@NotNull(message = "ordinPlataId este obligatoriu") UUID ordinPlataId) {}
@@ -231,7 +243,7 @@ public class StripePaymentsV1Ctrl {
                     .setIdempotencyKey("pi-elements-" + snapshot.idOrdin() + "-" + snapshot.version())
                     .build();
 
-            PaymentIntent intent = PaymentIntent.create(params, createOptions);
+            PaymentIntent intent = executeResilientStripeCall(() -> PaymentIntent.create(params, createOptions));
 
             // Phase 3: Short write DB transaction to persist PaymentIntent reference & transition state
             executeInTransaction(false, () -> {
@@ -263,6 +275,10 @@ public class StripePaymentsV1Ctrl {
                     snapshot.facturaId(),
                     intent.getStatus()
             ));
+        } catch (CallNotPermittedException ex) {
+            log.warn("[Stripe] Circuit breaker OPEN — fast-failing PaymentIntent creation for order {}", snapshot.idOrdin());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Stripe Payments Gateway is temporarily unavailable (circuit breaker open). Please retry shortly.", ex);
         } catch (IllegalStateException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
         } catch (StripeException ex) {
@@ -370,6 +386,43 @@ public class StripePaymentsV1Ctrl {
                             + "Seteaza STRIPE_API_KEY in .env si reporneste containerul app.");
         }
         return apiKey.trim();
+    }
+
+    @FunctionalInterface
+    private interface StripeCall<T> {
+        T execute() throws StripeException;
+    }
+
+    private <T> T executeResilientStripeCall(StripeCall<T> call) throws StripeException {
+        try {
+            StripeCall<T> decorated = call;
+            if (retryRegistry != null) {
+                Retry retry = retryRegistry.retry(ResilienceConfig.RETRY_STRIPE_GATEWAY);
+                StripeCall<T> base = decorated;
+                decorated = () -> {
+                    try {
+                        return retry.executeCheckedSupplier(base::execute);
+                    } catch (StripeException se) {
+                        throw se;
+                    } catch (Throwable t) {
+                        if (t instanceof RuntimeException re) throw re;
+                        throw new RuntimeException(t);
+                    }
+                };
+            }
+            if (circuitBreakerRegistry != null) {
+                CircuitBreaker cb = circuitBreakerRegistry.circuitBreaker(ResilienceConfig.CB_STRIPE_GATEWAY);
+                StripeCall<T> base = decorated;
+                return cb.executeCheckedSupplier(base::execute);
+            }
+            return decorated.execute();
+        } catch (StripeException | CallNotPermittedException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw ex;
+        } catch (Throwable t) {
+            throw new RuntimeException(t);
+        }
     }
 
     private Suma resolveApprovalThreshold(Currency targetCurrency) {

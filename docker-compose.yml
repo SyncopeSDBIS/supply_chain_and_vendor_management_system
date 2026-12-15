@@ -3,6 +3,8 @@ services:
     image: postgres:16-alpine
     container_name: supplychain-postgres
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-supplychain_db}
       POSTGRES_USER: ${POSTGRES_USER:-supplychain}
@@ -21,6 +23,8 @@ services:
     image: rabbitmq:3-management-alpine
     container_name: supplychain-rabbitmq
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
@@ -42,6 +46,8 @@ services:
       dockerfile: Dockerfile
     container_name: supplychain-app
     restart: unless-stopped
+    mem_limit: 1024m
+    cpus: 2.0
     depends_on:
       postgres:
         condition: service_healthy
