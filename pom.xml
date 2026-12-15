@@ -22,7 +22,7 @@
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <archunit.version>1.3.0</archunit.version>
+        <archunit.version>1.5.1</archunit.version>
         <stripe.version>26.1.0</stripe.version>
         <springdoc.version>2.6.0</springdoc.version>
         <cucumber.version>7.18.1</cucumber.version>
