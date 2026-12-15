@@ -7,10 +7,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -128,10 +131,10 @@ public class RbacSecurityFilter extends OncePerRequestFilter {
                         : claims.username();
             } else {
                 writeJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized",
-                        "Token JWT invalid sau expirat");
+                        "Invalid or expired JWT token.");
                 return;
             }
-        } else if (mockHeadersEnabled) {
+        } else if (mockHeadersEnabled && !isProd) {
             String roleHeader = httpRequest.getHeader("X-User-Role");
             String rawUserId = httpRequest.getHeader("X-User-Id");
             if (roleHeader != null && !roleHeader.isBlank()) {
@@ -146,7 +149,7 @@ public class RbacSecurityFilter extends OncePerRequestFilter {
             String roleHeader = httpRequest.getHeader("X-User-Role");
             if (roleHeader != null && !roleHeader.isBlank()) {
                 log.warn(
-                        "[RBAC Alert] Headerul 'X-User-Role' este strict blocat in mediul curent de securitate (mock-headers.enabled=false).");
+                        "[RBAC Alert] Header 'X-User-Role' is strictly blocked in the current security profile (mock-headers.enabled=false or prod).");
             }
         }
 
@@ -156,7 +159,7 @@ public class RbacSecurityFilter extends OncePerRequestFilter {
 
         // 3. Anonymous fallback or rejection if no valid role present
         if (normalizedRole == null || normalizedRole.isBlank()) {
-            if (allowAnonymousFallback) {
+            if (allowAnonymousFallback && !isProd) {
                 log.debug("[RBAC Compatibility] Anonymous request authorized implicitly for local testing: {}", uri);
                 normalizedRole = "ROLE_ADMIN";
             } else {
@@ -164,7 +167,7 @@ public class RbacSecurityFilter extends OncePerRequestFilter {
                         "[RBAC Security Alert] Unauthorized request on protected resource '{}'. Missing valid JWT token.",
                         uri);
                 writeJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized",
-                        "Autentificare obligatorie prin token Bearer JWT pentru accesarea acestei resurse");
+                        "Bearer JWT authentication is required to access this resource.");
                 return;
             }
         }
@@ -252,12 +255,28 @@ public class RbacSecurityFilter extends OncePerRequestFilter {
                 denied = true;
                 requiredRolesDescription = AUDIT_ROLES.toString();
             }
+        } else if (normalizedUri.startsWith("/api/payments") || normalizedUri.startsWith("/payments")) {
+            if (!FACTURI_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = FACTURI_ROLES.toString();
+            }
+        } else if (normalizedUri.equals("/api/fx/refresh") || normalizedUri.startsWith("/api/fx/refresh/")) {
+            if (!FACTURI_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = FACTURI_ROLES.toString();
+            }
+        } else if (normalizedUri.startsWith("/api/fx") || normalizedUri.startsWith("/api/metadata")
+                || normalizedUri.startsWith("/api/dashboard")) {
+            if (!DOC_ROLES.contains(normalizedRole)) {
+                denied = true;
+                requiredRolesDescription = DOC_ROLES.toString();
+            }
         } else if (normalizedUri.startsWith("/api/auth/logout") || normalizedUri.startsWith("/auth/logout")
                 || normalizedUri.startsWith("/api/auth/me") || normalizedUri.startsWith("/auth/me")) {
             // Allowed for all authenticated users regardless of role
         } else {
             // FIX SEC-03: Deny by Default (Zero-Trust) principle for administrative and
-            // unrecognized routes (/api/utilizatori, /api/system/**, /actuator/**)
+            // unrecognized routes (/api/utilizatori, /api/system/**, /api/data-rest/**, /actuator/**)
             if (!RoleConstants.ROLE_ADMIN.equals(normalizedRole)) {
                 denied = true;
                 requiredRolesDescription = "[" + RoleConstants.ROLE_ADMIN + "]";
@@ -268,7 +287,7 @@ public class RbacSecurityFilter extends OncePerRequestFilter {
             log.warn("[RBAC] Access denied: User '{}' with role '{}' tried to access '{}'. Required roles: {}",
                     userId, normalizedRole, uri, requiredRolesDescription);
             writeJsonError(httpResponse, HttpServletResponse.SC_FORBIDDEN, "Forbidden",
-                    "Access denied. Role " + normalizedRole + " cannot access " + uri);
+                    "Access denied. Insufficient permissions for the requested resource.");
             return;
         }
 
@@ -288,12 +307,20 @@ public class RbacSecurityFilter extends OncePerRequestFilter {
     private void writeJsonError(HttpServletResponse response, int status, String error, String message)
             throws IOException {
         response.setStatus(status);
-        response.setContentType("application/json");
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
         Map<String, Object> body = new LinkedHashMap<>();
+        body.put("type", "about:blank");
+        body.put("title", error);
         body.put("status", status);
+        body.put("detail", message);
         body.put("error", error);
         body.put("message", message);
+        body.put("timestamp", Instant.now().toString());
+        String requestId = MDC.get("requestId");
+        if (requestId != null && !requestId.isBlank()) {
+            body.put("requestId", requestId);
+        }
         response.getWriter().write(objectMapper.writeValueAsString(body));
     }
 

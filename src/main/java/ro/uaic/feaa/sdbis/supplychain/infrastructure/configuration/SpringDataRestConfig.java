@@ -65,19 +65,13 @@ public class SpringDataRestConfig implements RepositoryRestConfigurer {
         config.setReturnBodyOnCreate(true);
         config.setReturnBodyOnUpdate(true);
 
-        // Enforce strict HTTP method exposure:
-        // 1. AuditLogEntry & DocumentAtasatEntity are strictly read-only via Data REST (immutable audit & DMS security).
+        // Enforce strict read-only HTTP method exposure across ALL Spring Data REST repositories:
+        // Prevents bypassing DDD invariants, Four-Eyes approval rules, and immutable audit/DMS controls (OWASP API6).
         ExposureConfiguration exposure = config.getExposureConfiguration();
         HttpMethod[] allWriteMethods = {HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE};
-        for (Class<?> readOnlyType : new Class<?>[]{AuditLogEntry.class, DocumentAtasatEntity.class}) {
-            exposure.forDomainType(readOnlyType)
-                    .withItemExposure((meta, httpMethods) -> httpMethods.disable(allWriteMethods))
-                    .withCollectionExposure((meta, httpMethods) -> httpMethods.disable(allWriteMethods));
-        }
-
-        // 2. Domain aggregates disallow raw POST/PUT/DELETE via Data REST to prevent bypassing DDD invariants & audit trail.
-        HttpMethod[] unsafeAggregateWriteMethods = {HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE};
-        for (Class<?> aggregateType : new Class<?>[]{
+        for (Class<?> readOnlyType : new Class<?>[]{
+                AuditLogEntry.class,
+                DocumentAtasatEntity.class,
                 ComandaAprovizionare.class,
                 Furnizor.class,
                 FacturaFurnizor.class,
@@ -86,16 +80,16 @@ public class SpringDataRestConfig implements RepositoryRestConfigurer {
                 RaportNeconformitate.class,
                 InspectieCalitate.class
         }) {
-            exposure.forDomainType(aggregateType)
-                    .withItemExposure((meta, httpMethods) -> httpMethods.disable(unsafeAggregateWriteMethods))
-                    .withCollectionExposure((meta, httpMethods) -> httpMethods.disable(unsafeAggregateWriteMethods));
+            exposure.forDomainType(readOnlyType)
+                    .withItemExposure((meta, httpMethods) -> httpMethods.disable(allWriteMethods))
+                    .withCollectionExposure((meta, httpMethods) -> httpMethods.disable(allWriteMethods));
         }
 
         cors.addMapping("/api/data-rest/**")
                 .allowedOriginPatterns(allowedOriginPatterns)
-                .allowedMethods("GET", "PATCH", "OPTIONS", "HEAD")
+                .allowedMethods("GET", "OPTIONS", "HEAD")
                 .allowedHeaders("*")
-                .exposedHeaders("Allow", "ETag", "Location", "Link", "Content-Type")
+                .exposedHeaders("Allow", "ETag", "Location", "Link", "Content-Type", "X-Request-Id")
                 .allowCredentials(true)
                 .maxAge(3600);
     }

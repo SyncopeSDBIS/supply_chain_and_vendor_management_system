@@ -25,7 +25,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -208,5 +212,73 @@ class BackendSecurityAndRestHardeningTest {
         assertThrows(IllegalArgumentException.class, () ->
                 documentStorageService.salveazaDocumentValidat(
                         "FACTURA", UUID.randomUUID(), "invoice.xml", "application/xml", bytes));
+    }
+
+    @Test
+    @DisplayName("SEC-HARDEN-09: Non-admin operational roles can access FX, metadata, and dashboard; FX refresh is Finance/Admin only")
+    void testOperationalRolesAccessFxMetadataDashboard() throws Exception {
+        String procurementToken = jwtTokenService.generateToken("achizitor", RoleConstants.ROLE_PROCUREMENT, UUID.randomUUID().toString());
+        String warehouseToken = jwtTokenService.generateToken("gestionar", RoleConstants.ROLE_WAREHOUSE, UUID.randomUUID().toString());
+
+        mockMvc.perform(get("/api/v1/fx/rates")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + procurementToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/metadata/dictionary")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + procurementToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/dashboard/summary")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + procurementToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/fx/refresh")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + warehouseToken))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.requestId").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("SEC-HARDEN-10: Spring Data REST is strictly read-only (PATCH returns 405) and is NOT marked Deprecated")
+    void testDataRestReadOnlyAndNotDeprecated() throws Exception {
+        String adminToken = jwtTokenService.generateToken("admin", RoleConstants.ROLE_ADMIN, UUID.randomUUID().toString());
+
+        mockMvc.perform(get("/api/data-rest")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.ACCEPT, "application/hal+json"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Deprecation"))
+                .andExpect(header().doesNotExist("Sunset"));
+
+        mockMvc.perform(post("/api/data-rest/comenzi-data")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"numarComanda\":\"FAKE-PO\"}"))
+                .andExpect(status().isMethodNotAllowed());
+
+        mockMvc.perform(delete("/api/data-rest/comenzi-data/" + UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isMethodNotAllowed());
+
+        mockMvc.perform(patch("/api/data-rest/comenzi-data/" + UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"INCHISA\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("REST-HARDEN-11: Unauthorized RBAC filter responses conform to RFC 7807 ProblemDetail with requestId")
+    void testUnauthorizedUsesRfc7807WithRequestId() throws Exception {
+        mockMvc.perform(get("/api/v1/comenzi")
+                        .header("X-Request-Id", "sec-audit-401"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.requestId").value("sec-audit-401"));
     }
 }

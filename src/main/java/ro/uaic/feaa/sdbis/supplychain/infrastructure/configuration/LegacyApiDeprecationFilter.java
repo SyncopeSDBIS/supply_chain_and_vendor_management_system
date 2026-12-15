@@ -31,12 +31,13 @@ public class LegacyApiDeprecationFilter implements Filter {
 
         String uri = httpRequest.getRequestURI();
 
-        // Skip internal/documentation endpoints and clean /api/v1 endpoints
+        // Skip internal/documentation endpoints, clean /api/v1 endpoints, and active Spring Data REST HATEOAS endpoints
         boolean isInternal = uri.startsWith("/actuator")
                 || uri.startsWith("/swagger")
                 || uri.startsWith("/v3/api-docs")
                 || uri.startsWith("/api-docs")
-                || uri.startsWith("/h2-console");
+                || uri.startsWith("/h2-console")
+                || uri.startsWith("/api/data-rest");
 
         boolean isV1 = uri.startsWith("/api/v1");
 

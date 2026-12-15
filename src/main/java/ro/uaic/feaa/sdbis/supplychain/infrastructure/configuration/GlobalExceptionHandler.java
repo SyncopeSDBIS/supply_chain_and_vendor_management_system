@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -94,7 +95,8 @@ public class GlobalExceptionHandler {
 
         Map<String, String> fieldErrors = new HashMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            fieldErrors.put(fieldError.getField(), fieldError.getDefaultMessage());
+            String message = fieldError.getDefaultMessage() != null ? fieldError.getDefaultMessage() : "Invalid value";
+            fieldErrors.merge(fieldError.getField(), message, (a, b) -> a + "; " + b);
         }
         pd.setProperty("fieldErrors", fieldErrors);
         return formatProblemDetail(pd);
@@ -178,10 +180,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ProblemDetail handleMethodArgumentTypeMismatch(MethodArgumentTypeMismatchException ex) {
         String paramName = ex.getName();
-        String detail = String.format("Parametrul '%s' cu valoarea '%s' nu a putut fi convertit la tipul cerut '%s'",
-                paramName, ex.getValue(), ex.getRequiredType() != null ? ex.getRequiredType().getSimpleName() : "necunoscut");
+        String detail = String.format("Parameter '%s' with value '%s' could not be converted to required type '%s'.",
+                paramName, ex.getValue(), ex.getRequiredType() != null ? ex.getRequiredType().getSimpleName() : "unknown");
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
-        pd.setTitle("Parametru Invalid");
+        pd.setTitle("Invalid Parameter");
         pd.setProperty("error", "Bad Request");
         pd.setProperty("paramName", paramName);
         pd.setProperty("timestamp", Instant.now());
@@ -225,10 +227,11 @@ public class GlobalExceptionHandler {
         return formatProblemDetail(pd);
     }
 
-    @ExceptionHandler(NoSuchElementException.class)
-    public ProblemDetail handleNoSuchElement(NoSuchElementException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-        pd.setTitle("Resursa negasita");
+    @ExceptionHandler({NoSuchElementException.class, ResourceNotFoundException.class})
+    public ProblemDetail handleNoSuchElement(RuntimeException ex) {
+        String detail = ex.getMessage() != null ? ex.getMessage() : "Requested resource was not found.";
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, detail);
+        pd.setTitle("Resource Not Found");
         pd.setProperty("error", "Not Found");
         pd.setProperty("timestamp", Instant.now());
         return formatProblemDetail(pd);
@@ -243,7 +246,8 @@ public class GlobalExceptionHandler {
 
         Map<String, String> fieldErrors = new HashMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            fieldErrors.put(fieldError.getField(), fieldError.getDefaultMessage());
+            String message = fieldError.getDefaultMessage() != null ? fieldError.getDefaultMessage() : "Invalid value";
+            fieldErrors.merge(fieldError.getField(), message, (a, b) -> a + "; " + b);
         }
         pd.setProperty("fieldErrors", fieldErrors);
         return formatProblemDetail(pd);
@@ -269,7 +273,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({SecurityException.class, AccessDeniedException.class})
     public ProblemDetail handleSecurityException(Exception ex) {
-        String msg = ex.getMessage() != null ? ex.getMessage() : "Acces interzis.";
+        String msg = ex.getMessage() != null ? ex.getMessage() : "Access denied.";
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, msg);
         pd.setTitle("Forbidden");
         pd.setProperty("error", "Forbidden");
@@ -279,12 +283,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
     public ProblemDetail handleOptimisticLockException(Exception ex) {
-        log.warn("Conflict de concurenta detectat: {}", ex.getMessage());
+        log.warn("Optimistic concurrency conflict detected: {}", ex.getMessage());
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT,
-                "Resursa a fost modificata de o alta tranzactie concurenta. Va rugam reincarcati si reincercati operatiunea."
+                "The resource was modified by a concurrent transaction. Please reload and retry the operation."
         );
-        pd.setTitle("Conflict de Concurenta");
+        pd.setTitle("Concurrency Conflict");
         pd.setProperty("error", "Conflict");
         pd.setProperty("timestamp", Instant.now());
         return formatProblemDetail(pd);
@@ -297,7 +301,7 @@ public class GlobalExceptionHandler {
 
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                "A aparut o eroare la nivelul bazei de date. Referinta incident: " + incidentId
+                "A database error occurred. Incident reference: " + incidentId
         );
         pd.setTitle("Database Error");
         pd.setProperty("error", "Database Error");
@@ -313,7 +317,7 @@ public class GlobalExceptionHandler {
 
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                "A aparut o eroare interna neasteptata. Referinta incident: " + incidentId
+                "An unexpected internal error occurred. Incident reference: " + incidentId
         );
         pd.setTitle("Internal Server Error");
         pd.setProperty("error", "Internal Server Error");

@@ -723,7 +723,7 @@ public class ForensicRemediationVerificationTest {
                                 "Simulated optimistic lock failure");
                 ProblemDetail pd = globalExceptionHandler.handleOptimisticLockException(ex);
                 assertEquals(HttpStatus.CONFLICT.value(), pd.getStatus());
-                assertEquals("Conflict de Concurenta", pd.getTitle());
+                assertEquals("Concurrency Conflict", pd.getTitle());
         }
 
         @Test

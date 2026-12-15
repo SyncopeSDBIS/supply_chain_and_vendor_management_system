@@ -7,14 +7,20 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /**
  * Filtru Anti-Abuz / Rate Limiting bazat pe Token Bucket (ADR-008, FIX SEC-04).
@@ -34,6 +40,21 @@ public class RateLimitingFilter implements Filter {
 
     @Value("${security.rate-limit.auth-per-minute:15}")
     private int maxAuthRequestsPerMinute = 15;
+
+    private Set<String> trustedProxies = Set.of("127.0.0.1", "0:0:0:0:0:0:0:1", "localhost");
+
+    @Value("${security.rate-limit.trusted-proxies:127.0.0.1,0:0:0:0:0:0:0:1,localhost}")
+    public void setTrustedProxies(String rawProxies) {
+        if (rawProxies == null || rawProxies.isBlank()) {
+            this.trustedProxies = Set.of();
+            return;
+        }
+        this.trustedProxies = Arrays.stream(rawProxies.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(String::toLowerCase)
+                .collect(Collectors.toUnmodifiableSet());
+    }
 
     private final ConcurrentHashMap<String, RequestCounter> requestCounts = new ConcurrentHashMap<>();
     private final AtomicLong lastCleanupMinute = new AtomicLong(0);
@@ -96,9 +117,18 @@ public class RateLimitingFilter implements Filter {
         if (currentCount > bucketLimit) {
             httpResponse.setStatus(429); // 429 Too Many Requests
             httpResponse.setHeader("Retry-After", "60"); // RFC 6585: standard Retry-After is a fixed 60s window restart
-            httpResponse.setContentType("application/json");
+            httpResponse.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+            httpResponse.setCharacterEncoding("UTF-8");
+            String requestId = MDC.get("requestId");
+            String requestIdField = (requestId != null && !requestId.isBlank())
+                    ? ",\"requestId\":\"" + requestId + "\""
+                    : "";
             httpResponse.getWriter().write(
-                    "{\"status\":429,\"error\":\"Too Many Requests\",\"message\":\"Rate limit exceeded. Please retry after 60 seconds.\"}"
+                    "{\"type\":\"about:blank\",\"title\":\"Too Many Requests\",\"status\":429,"
+                            + "\"detail\":\"Rate limit exceeded. Please retry after 60 seconds.\","
+                            + "\"error\":\"Too Many Requests\","
+                            + "\"message\":\"Rate limit exceeded. Please retry after 60 seconds.\","
+                            + "\"timestamp\":\"" + Instant.now() + "\"" + requestIdField + "}"
             );
             return;
         }
@@ -121,7 +151,7 @@ public class RateLimitingFilter implements Filter {
     }
 
     private boolean isTrustedProxy(String ip) {
-        return "127.0.0.1".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "localhost".equalsIgnoreCase(ip);
+        return ip != null && trustedProxies.contains(ip.toLowerCase());
     }
 
     private void evictExcessBucketsIfNeeded(String activeClientIp) {

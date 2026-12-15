@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpHeaders;
@@ -44,16 +45,19 @@ public class AutentificareV1Ctrl {
 
     private final AuthApplicationService authService;
     private final boolean isProd;
+    private final boolean exposeRefreshTokenInBody;
 
     public AutentificareV1Ctrl(AuthApplicationService authService) {
-        this(authService, null);
+        this(authService, null, true);
     }
 
     @Autowired
     public AutentificareV1Ctrl(AuthApplicationService authService,
-                               @Autowired(required = false) Environment environment) {
+                               @Autowired(required = false) Environment environment,
+                               @Value("${security.auth.expose-refresh-token-in-body:true}") boolean exposeRefreshTokenInBody) {
         this.authService = authService;
         this.isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
+        this.exposeRefreshTokenInBody = exposeRefreshTokenInBody;
     }
 
     @PostMapping("/login")
@@ -63,7 +67,7 @@ public class AutentificareV1Ctrl {
         AuthResponse response = authService.login(request);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(response.refreshToken(), httpRequest).toString())
-                .body(response);
+                .body(sanitizeBodyForCookieMode(response));
     }
 
     @PostMapping("/register")
@@ -73,7 +77,7 @@ public class AutentificareV1Ctrl {
         AuthResponse response = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(response.refreshToken(), httpRequest).toString())
-                .body(response);
+                .body(sanitizeBodyForCookieMode(response));
     }
 
     @GetMapping("/me")
@@ -102,7 +106,7 @@ public class AutentificareV1Ctrl {
         AuthResponse response = authService.refresh(rawRefreshToken);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(response.refreshToken(), httpRequest).toString())
-                .body(response);
+                .body(sanitizeBodyForCookieMode(response));
     }
 
     @PostMapping("/logout")
@@ -119,6 +123,23 @@ public class AutentificareV1Ctrl {
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, buildClearRefreshCookie(httpRequest).toString())
                 .build();
+    }
+
+    private AuthResponse sanitizeBodyForCookieMode(AuthResponse response) {
+        if (exposeRefreshTokenInBody || response == null) {
+            return response;
+        }
+        return new AuthResponse(
+                response.token(),
+                response.tokenType(),
+                response.expiresIn(),
+                response.username(),
+                response.role(),
+                response.userId(),
+                response.email(),
+                response.fullName(),
+                null
+        );
     }
 
     private ResponseCookie buildRefreshCookie(String token, HttpServletRequest request) {
