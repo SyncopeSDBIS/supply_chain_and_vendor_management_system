@@ -9,6 +9,8 @@ Acest document prezintă arhitectura tehnică reală a sistemului **TRIDENT — 
   - [1.3 Blueprint Arhitectural REST — Cele 5 Straturi](#13-blueprint-arhitectural-rest--cele-5-straturi-de-expunere-coexistente)
   - [1.4 Catalog Complet al Controllerelor REST (23 Controllere)](#14-catalog-complet-al-controllerelor-rest-23-controllere)
   - [1.5 Contracte, Payload Blueprints & Matrice HTTP](#15-contracte--blueprints-de-payload-standardizate)
+  - [1.6 Catalog Complet de Adnotări REST în Spring Boot (cu Exemple Reale)](#16-catalog-complet-de-adnotări-rest-în-spring-boot-cu-exemple-reale)
+  - [1.7 Tipuri de REST API: CRUD Resource-Oriented vs. Non-CRUD (Action, RPC, CQRS, Bulk, Webhooks, HATEOAS)](#17-tipuri-de-rest-api-crud-resource-oriented-vs-non-crud-action-rpc-cqrs-bulk-webhooks-hateoas)
 - [2. Spring Data REST & HATEOAS Explorer (Richardson Level 3)](#2-spring-data-rest--hateoas-explorer-richardson-level-3)
 - [3. Cerințe Nonfuncționale (NFR — ISO/IEC 25010)](#3-cerințe-nonfuncționale-nfr--isoiec-25010)
 
@@ -189,6 +191,147 @@ sequenceDiagram
 
 ---
 
+### 1.6 Catalog Complet de Adnotări REST în Spring Boot (cu Exemple Reale)
+
+Implementarea stratului de prezentare din TRIDENT folosește un set riguros de adnotări standard ([Spring Web MVC](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller.html), [Jakarta Bean Validation](https://beanvalidation.org/3.0/), [Spring Security](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html), [SpringDoc OpenAPI](https://springdoc.org/) și [Spring Data REST](https://docs.spring.io/spring-data/rest/reference/)). Mai jos este harta completă a adnotărilor și rolul lor exact.
+
+#### 1. Adnotări de Controller & Rutare HTTP
+
+| Adnotare | Nivel | Ce face concret | Exemplu real în TRIDENT |
+|---|---|---|---|
+| [`@RestController`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RestController.html) | Clasă | Combină `@Controller` + `@ResponseBody` — serializează automat returul metodelor în JSON/XML prin `HttpMessageConverter` (Jackson). | [ComandaV1Ctrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/comenzi/presentation/v1/ComandaV1Ctrl.java) |
+| [`@RequestMapping`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestMapping.html) | Clasă / Metodă | Definește prefixul de rută (ex. `"/api/v1/comenzi"`) sau multiple rute alias pentru fațadele legacy (`{"/workflows/comenzi", "/api/workflows/comenzi"}`). | [ComandaWorkflowRpcCtrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/comenzi/presentation/ComandaWorkflowRpcCtrl.java) |
+| [`@GetMapping`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/GetMapping.html) | Metodă | Operație **sigură și idempotentă** de citire (colecție paginată sau resursă unică + header `ETag`). Nu modifică starea în DB. | `GET /api/v1/comenzi/{id}` |
+| [`@PostMapping`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/PostMapping.html) | Metodă | Creare resursă nouă (`201 Created` + header `Location`) **sau** declanșare acțiune/tranziție de business non-CRUD (ex. `/aprobare`, `/reconciliere-3way`). Suportă `consumes = MediaType.APPLICATION_JSON_VALUE`. | `POST /api/v1/comenzi`, `POST /api/v1/payments/create-intent` |
+| [`@PutMapping`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/PutMapping.html) | Metodă | Înlocuire / actualizare completă idempotentă a unei resurse (protejată cu `If-Match` / `ETag`). | `PUT /api/v1/calitate/furnizori/{id}` |
+| [`@PatchMapping`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/PatchMapping.html) | Metodă | Actualizare **parțială** (doar câmpurile transmise, ex. data scadentă a unei facturi sau depozitul unei comenzi în `Solicitat`). | `PATCH /api/v1/facturi/{id}`, `PATCH /api/v1/comenzi/{id}` |
+| [`@DeleteMapping`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/DeleteMapping.html) | Metodă | Ștergere resursă eligibilă (`204 No Content`), protejată prin invarianți de domeniu (ex. doar facturi neachitate / comenzi draft). | `DELETE /api/v1/facturi/{id}` |
+| [`@Deprecated`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Deprecated.html) | Clasă | Marchează controllerele legacy v0 (în paralel cu [LegacyApiDeprecationFilter.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/infrastructure/configuration/LegacyApiDeprecationFilter.java) care adaugă antetele HTTP `Deprecation` și `Sunset`). | [ComandaCtrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/comenzi/presentation/ComandaCtrl.java) |
+
+#### 2. Adnotări de Extragere a Datelor din Request (Data Binding)
+
+| Adnotare | De unde citește valoarea | Când se folosește | Exemplu real în TRIDENT |
+|---|---|---|---|
+| [`@PathVariable`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/PathVariable.html) | Segment dinamic din URL (`/{id}`) | Identifică **resursa țintă** (UUID comandă, factură, furnizor, lot). Conversia eșuată → `400 Invalid Parameter`. | `@PathVariable UUID id` |
+| [`@RequestParam`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestParam.html) | Query string (`?page=0&size=20&base=RON`) | Filtrare, sortare, paginare, parametri opționali (`required = false, defaultValue = "20"`). | [FxRatesV1Ctrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/infrastructure/presentation/v1/FxRatesV1Ctrl.java) (`?amount=100&from=EUR&to=RON`) |
+| [`@RequestBody`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestBody.html) | Corpul HTTP (JSON / XML / raw String) | Payload-uri structurate pentru creare/modificare DTO sau payload brut (`String rawPayload`) pentru verificarea semnăturii HMAC Stripe. | [StripeWebhookCtrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/facturi/presentation/StripeWebhookCtrl.java) |
+| [`@RequestHeader`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestHeader.html) | Antete HTTP (`If-Match`, `Authorization`, `Stripe-Signature`) | Control concurență (`If-Match`), securitate webhook (`Stripe-Signature`), mod de procesare (`X-Processing-Mode`). | `@RequestHeader(value = "If-Match", required = false) String ifMatch` |
+| [`@CookieValue`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/CookieValue.html) | Cookie HTTP (`trident_refresh_token`) | Citire securizată a refresh token-ului din cookie `HttpOnly; SameSite=Strict` fără expunere în JavaScript. | [AutentificareV1Ctrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/securitate/v1/AutentificareV1Ctrl.java) |
+| [`@RequestPart`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RequestPart.html) / `MultipartFile` | `multipart/form-data` | Încărcare fișiere binare (PDF/XML/PNG) cu scanare anti-XXE în modulul DMS. | [DocumenteV1Ctrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/infrastructure/presentation/v1/DocumenteV1Ctrl.java) |
+
+#### 3. Adnotări de Validare, Securitate, Erori & OpenAPI
+
+| Categorie | Adnotări cheie | Rol în TRIDENT |
+|---|---|---|
+| **[Jakarta Validation](https://beanvalidation.org/3.0/)** | `@Valid`, `@Validated`, `@NotNull`, `@NotBlank`, `@NotEmpty`, `@Positive`, `@Size`, `@Email`, `@Pattern` | Validează automat DTO-urile înainte de a intra în controller; erorile sunt colectate și transformate în `400 Bad Request` cu `fieldErrors` (RFC 7807) de [GlobalExceptionHandler.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/infrastructure/configuration/GlobalExceptionHandler.java). |
+| **[Spring Security](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html)** | `@EnableWebSecurity`, `@EnableMethodSecurity`, `@PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")` | Asigură *Defense-in-Depth*: pe lângă filtrul Zero-Trust [RbacSecurityFilter.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/securitate/RbacSecurityFilter.java), fiecare metodă își declară explicit rolurile permise prin expresii SpEL. |
+| **Global Error Handling** | [`@RestControllerAdvice`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/RestControllerAdvice.html), [`@ExceptionHandler`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/ExceptionHandler.html) | Interceptează centralizat excepțiile din toate cele 23 de controllere și le mapează determinist la coduri HTTP + `ProblemDetail` + `requestId`. |
+| **[OpenAPI / Swagger](https://springdoc.org/)** | `@Tag`, `@Operation`, `@ApiResponses`, `@ApiResponse` | Generează contractul OpenAPI 3.0 (`/api-docs` & `/swagger-ui.html`) direct din cod, eliminând documentația manuală expirată. |
+| **[Spring Data REST](https://docs.spring.io/spring-data/rest/reference/)** | `@RepositoryRestResource`, `@Projection`, `@Param` | Expune automat colecții HAL+JSON, query-uri `/search/*` și proiecții sumare sub `/api/data-rest/**` fără a scrie controllere CRUD repetitive. |
+
+#### 4. Exemplu Real Combinat din Codul TRIDENT
+
+Exemplu real din [ComandaV1Ctrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/comenzi/presentation/v1/ComandaV1Ctrl.java) (REST Canonic v1 cu `@Valid`, `@PreAuthorize`, `201 Created` + `Location` și `@ApiResponses`):
+
+```java
+@RestController
+@Validated
+@RequestMapping("/api/v1/comenzi")
+@Tag(name = "Comenzi v1", description = "REST API v1 pentru managementul comenzilor de aprovizionare")
+public class ComandaV1Ctrl {
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROCUREMENT')")
+    @Operation(summary = "Creeaza o comanda de aprovizionare (201 Created)")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Comanda creata cu succes"),
+        @ApiResponse(responseCode = "400", description = "Date invalide"),
+        @ApiResponse(responseCode = "409", description = "Conflict numar comanda sau reguli de business")
+    })
+    public ResponseEntity<ComandaCreatedResponse> creeazaComanda(
+            @Valid @RequestBody CreeazaComandaRequest req) {
+        IdComanda id = appService.creeazaComanda(ComandaCommandFactory.fromRequest(req, buyerId));
+        URI location = URI.create("/api/v1/comenzi/" + id.getValue());
+        return ResponseEntity.created(location)
+                .body(new ComandaCreatedResponse(id.getValue(), req.getNumarComanda(), "Solicitat"));
+    }
+}
+```
+
+Exemplu real de **Cookie `HttpOnly` + fallback JSON** din [AutentificareV1Ctrl.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/securitate/v1/AutentificareV1Ctrl.java):
+
+```java
+@PostMapping("/refresh")
+public ResponseEntity<AuthResponse> refresh(
+        @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String cookieRefreshToken,
+        @RequestBody(required = false) RefreshTokenRequest request,
+        HttpServletRequest httpRequest) {
+    String rawRefreshToken = (cookieRefreshToken != null && !cookieRefreshToken.isBlank())
+            ? cookieRefreshToken
+            : (request != null ? request.refreshToken() : null);
+    AuthResponse response = authService.refresh(rawRefreshToken);
+    return ResponseEntity.ok()
+            .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(response.refreshToken(), httpRequest).toString())
+            .body(sanitizeBodyForCookieMode(response));
+}
+```
+
+Exemplu real de **Spring Data REST HATEOAS** din [SpringDataComandaRepository.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/comenzi/infrastructure/persistence/SpringDataComandaRepository.java):
+
+```java
+@Repository
+@RepositoryRestResource(collectionResourceRel = "comenzi-data", path = "comenzi-data")
+public interface SpringDataComandaRepository extends JpaRepository<ComandaAprovizionare, IdComanda> {
+
+    @Query("SELECT c FROM ComandaAprovizionare c WHERE c.furnizorId = :furnizorId AND c.stareComanda = :stare")
+    List<ComandaAprovizionare> findByFurnizorAndStare(
+            @Param("furnizorId") IdFurnizor furnizorId,
+            @Param("stare") StareComanda stare);
+}
+```
+
+---
+
+### 1.7 Tipuri de REST API: CRUD Resource-Oriented vs. Non-CRUD (Action, RPC, CQRS, Bulk, Webhooks, HATEOAS)
+
+Una dintre cele mai importante decizii arhitecturale într-un ERP enterprise este **separarea clară între operațiile CRUD pe resurse și operațiile de business Non-CRUD**. Un ERP real **nu poate fi modelat exclusiv prin CRUD**, deoarece tranzițiile de stare (aprobări cu praguri valorice, 3-Way Matching, Four-Eyes SoD, generare NIR, plăți Stripe) au side-effect-uri complexe, invarianți DDD și evenimente Outbox care nu pot fi exprimate sigur printr-un simplu `PUT`/`PATCH` pe un câmp `status`.
+
+```mermaid
+flowchart LR
+    Req["Nevoie de Business în ERP"] --> Q1{"Este o operație simplă<br/>de gestiune pe datele resursei?"}
+    Q1 -->|"DA (creare, citire,<br/>editare câmpuri, ștergere)"| CRUD["1. CRUD Resource-Oriented<br/>POST/GET/PUT/PATCH/DELETE<br/>ex: /api/v1/comenzi/{id}"]
+    Q1 -->|"NU (regulă DDD, workflow,<br/>calcul, lot, integrare externă)"| Q2{"Ce tip de operație<br/>Non-CRUD este?"}
+
+    Q2 -->|"Tranziție de stare /<br/>Acțiune pe agregat"| ACT["2. Action / Sub-Resource Command<br/>POST /api/v1/comenzi/{id}/aprobare<br/>POST /api/v1/facturi/{id}/contestare"]
+    Q2 -->|"Orchestrare proces<br/>multi-agregat"| RPC["3. Workflow RPC (Task-Based)<br/>POST /api/workflows/facturi/{id}/reconciliere-3way<br/>POST /api/workflows/facturi/{id}/autorizare-plata"]
+    Q2 -->|"Operație vectorială<br/>pe N resurse"| BULK["4. Bulk / Batch Command<br/>POST /api/v1/comenzi/bulk-aprobare<br/>(BulkOperationResultDTO)"]
+    Q2 -->|"Agregare / Calcul /<br/>Simulare read-only"| CQRS["5. CQRS Read-Model & Utility<br/>GET /api/v1/dashboard/summary<br/>GET /api/v1/fx/convert"]
+    Q2 -->|"Eveniment extern /<br/>Transfer binar"| EVT["6. Webhooks & Streaming<br/>POST /api/webhooks/stripe (HMAC)<br/>POST /api/v1/documente (multipart)"]
+    Q2 -->|"Audit & explorare<br/>graf hypermedia"| HAL["7. HATEOAS Level 3 (Read-Only)<br/>GET /api/data-rest/** (HAL+JSON)"]
+```
+
+#### Tabel Comparativ: REST CRUD vs. Tipurile Non-CRUD din TRIDENT
+
+| Tip API | Orientare | Metodă HTTP tipică | Idempotent? | Scop & Când se folosește | Exemple Reale în TRIDENT |
+|---|---|---|---|---|---|
+| **1. CRUD Resource-Oriented** *(REST Level 2)* | Centrat pe **resursă** (substantiv plural) | `POST`, `GET`, `PUT`, `PATCH`, `DELETE` | `GET`/`PUT`/`DELETE`: Da<br/>`POST`: Nu | Gestiunea ciclului de viață de bază al datelor (creare draft, listare paginată, editare master data cu `ETag`/`If-Match`, ștergere controlată). | `POST/GET/PATCH/DELETE /api/v1/comenzi`<br/>`POST/GET/PUT/DELETE /api/v1/calitate/furnizori`<br/>`POST/GET/PATCH/DELETE /api/v1/facturi` |
+| **2. Action / Command Sub-Resource** *(Non-CRUD)* | Centrat pe **intenție / comandă DDD** pe o resursă existentă | `POST /{resursa}/{id}/{actiune}` | Nu (protejat prin state-machine → `409`/`422`) | Tranziții de stare cu reguli de domeniu, validări de autoritate, audit și evenimente Outbox. | `POST /api/v1/comenzi/{id}/aprobare`<br/>`POST /api/v1/facturi/{id}/contestare`<br/>`POST /api/v1/calitate/ncr/{id}/escaladare` |
+| **3. Workflow RPC (Task-Based)** *(Non-CRUD)* | Centrat pe **proces de business** (multi-agregat) | `POST /api/workflows/.../{actiune}` | Nu | Orchestrări complexe care implică mai multe agregate simultan (PO + NIR + Factură, sau Ordin Plată + SoD + Bancă). | [ReconciliereWorkflowRpcCtrl](src/main/java/ro/uaic/feaa/sdbis/supplychain/facturi/presentation/ReconciliereWorkflowRpcCtrl.java):<br/>`POST /api/workflows/facturi/{id}/reconciliere-3way`<br/>`POST /api/workflows/facturi/{id}/autorizare-plata` |
+| **4. Bulk / Batch API** *(Non-CRUD)* | Procesare **vectorială** pe listă de ID-uri | `POST /{resursa}/bulk-{actiune}` | Parțial (raport per element) | Aprobări sau transmiteri în masă fără `N` apeluri HTTP; întoarce `BulkOperationResultDTO` (`succeeded`, `failed`, erori individuale). | `POST /api/v1/comenzi/bulk-aprobare`<br/>`POST /api/v1/facturi/ordine-plata/bulk-transmitere` |
+| **5. CQRS Read-Model & Computation** *(Non-CRUD)* | Interogări **analitice / calcule** fără stare | `GET` | Da (read-only) | Dashboard-uri agregate, conversii FX, rapoarte OTIF, dicționare declarative de metadate și simulări AQL. | `GET /api/v1/dashboard/summary`<br/>`GET /api/v1/fx/convert`<br/>`GET /api/v1/metadata/workflows`<br/>`GET /api/v1/comenzi/rapoarte/otif` |
+| **6. Webhooks & Binary Streaming** *(Non-CRUD)* | **Push asincron** (event-driven) & transfer fișiere | `POST` (HMAC) / `multipart/form-data` | Da (prin `InboxEventEntity` / `eventId`) | Notificări server-to-server din Stripe (verificate criptografic cu `Stripe-Signature`, procesare sincronă sau Inbox `< 50 ms`) și upload/download DMS. | `POST /api/webhooks/stripe`<br/>`POST /api/webhooks/stripe/async`<br/>`POST /api/v1/documente/upload` |
+| **7. HATEOAS Hypermedia** *(REST Level 3)* | **Graf navigabil** autodescoperibil (`_links`) | `GET`, `HEAD`, `OPTIONS` *(strict Read-Only)* | Da | Audit, inspecție de entități, navigare ALPS și proiecții fără cuplare la URL-uri hardcodate. | `GET /api/data-rest`<br/>`GET /api/data-rest/comenzi-data?projection=summary` |
+
+#### De ce NU folosim CRUD (`PATCH`) pentru tranziții de stare? (AȘA DA vs. ANTI-PATTERN)
+
+| Anti-Pattern (CRUD forțat / „Anemic REST”) | Abordarea Enterprise din TRIDENT (Command / Action Non-CRUD) |
+|---|---|
+| `PATCH /api/v1/comenzi/{id}` cu `{ "stareComanda": "Aprobat" }` | `POST /api/v1/comenzi/{id}/aprobare` *(identitatea și rolul se extrag exclusiv din JWT)* |
+| **Riscuri:** Permite *Mass Assignment* (OWASP API6), ocolește pragul de aprobare (`≤ 50.000 RON` vs. `> 50.000 RON`), nu verifică Four-Eyes (`creatDe != aprobator`), nu emite evenimentul `ComandaAprobataPublicEvent` în Outbox și lasă auditul incomplet. | **Beneficii:** Intenția de business este explicită, `PoliticaAprobareComanda` validează pragul și rolul pe server, agregatul execută metoda de domeniu `aproba(...)`, se scrie în `JurnalAudit` și se publică evenimentul atomic în Outbox. |
+| `PATCH /api/data-rest/comenzi-data/{id}` direct pe entitatea JPA | **Blocat intenționat (`405 Method Not Allowed`)** în [SpringDataRestConfig.java](src/main/java/ro/uaic/feaa/sdbis/supplychain/infrastructure/configuration/SpringDataRestConfig.java) — toate cele 9 repository-uri Spring Data REST sunt strict **read-only** pentru audit și inspecție. |
+
+---
+
 ## 2. [Spring Data REST](https://docs.spring.io/spring-data/rest/reference/) & HATEOAS Explorer ([Richardson Level 3](https://martinfowler.com/articles/richardsonMaturityModel.html))
 
 ### 2.1 Ce este [Modelul de Maturitate Richardson](https://martinfowler.com/articles/richardsonMaturityModel.html) & de ce Level 3 ([HATEOAS](https://en.wikipedia.org/wiki/HATEOAS)) e special?
@@ -242,9 +385,8 @@ sequenceDiagram
    - Permit interogări ușoare (`?projection=summary`) care întorc doar câmpurile esențiale ale agregatului, reducând payload-ul JSON și evitând serializarea grafurilor adânci.
 3. **[`BackendIdConverter`](https://docs.spring.io/spring-data/rest/reference/customizing-sdr/customizing-backend-id-conversion.html) pentru Value Objects DDD (`IdComanda`, `IdFurnizor`):**
    - În DDD, identificatorii sunt tipuri puternice (`IdComanda`, nu `UUID` brut). `BackendIdConverter` traduce bidirecțional și transparent `String UUID ↔ IdComanda / IdFurnizor`.
-4. **Securitate Zero-Bypass ([`ExposureConfiguration`](https://docs.spring.io/spring-data/rest/reference/customizing-sdr/http-method-exposure.html)):**
-   - **Resurse strict Read-Only (`AuditLogEntry`, `DocumentAtasatEntity`):** toate metodele de scriere (`POST`, `PUT`, `PATCH`, `DELETE`) sunt dezactivate la nivel de framework → serverul răspunde cu **`405 Method Not Allowed`**, garantând că jurnalul de audit nu poate fi alterat nici măcar de un administrator.
-   - **Agregate de domeniu (`ComandaAprovizionare`, `Furnizor`, `FacturaFurnizor`, `NIR`, `OrdinPlata`, `RaportNeconformitate`, `InspectieCalitate`):** `POST`, `PUT` și `DELETE` sunt blocate pe Data REST pentru a preveni ocolirea invarianților DDD, a evenimentelor de domeniu (Outbox) și a principiului Four-Eyes.
+4. **Securitate Zero-Bypass ([`ExposureConfiguration`](https://docs.spring.io/spring-data/rest/reference/customizing-sdr/http-method-exposure.html)) — Strict Read-Only pe toate cele 9 resurse:**
+   - Toate metodele de scriere (`POST`, `PUT`, `PATCH`, `DELETE`) sunt dezactivate global pe **toate cele 9 entități expuse** (`AuditLogEntry`, `DocumentAtasatEntity`, `ComandaAprovizionare`, `Furnizor`, `FacturaFurnizor`, `NIR`, `OrdinPlata`, `RaportNeconformitate`, `InspectieCalitate`) → serverul răspunde cu **`405 Method Not Allowed`** (iar resursele inexistente întorc **`404 Not Found`** prin `ResourceNotFoundException` în `GlobalExceptionHandler`), garantând că jurnalul de audit rămâne imutabil și că nicio mutație nu poate ocoli invarianții DDD, Outbox-ul sau principiul Four-Eyes (**OWASP API6**).
 
 ### 2.4 Exemplu Blueprint de Răspuns [`application/hal+json`](https://datatracker.ietf.org/doc/html/draft-kelly-json-hal) (Richardson Level 3)
 
