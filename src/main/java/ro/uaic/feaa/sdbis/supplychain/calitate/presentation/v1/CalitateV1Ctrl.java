@@ -198,10 +198,16 @@ public class CalitateV1Ctrl {
         Set<Email> emails = req.emailuri() != null
                 ? req.emailuri().stream().map(Email::new).collect(Collectors.toSet())
                 : f.getEmailuri();
-        Iban iban = req.iban() != null ? new Iban(req.iban()) : f.getIban();
+        Iban iban = (req.iban() != null && !req.iban().isBlank()) ? new Iban(req.iban()) : f.getIban();
         ConditiiContractuale cond = f.getConditii();
-        if (req.termenPlataZile() != null && req.moneda() != null) {
-            cond = new ConditiiContractuale(req.termenPlataZile(), Currency.getInstance(req.moneda()),
+        if (req.termenPlataZile() != null || (req.moneda() != null && !req.moneda().isBlank())) {
+            int termen = req.termenPlataZile() != null
+                    ? req.termenPlataZile()
+                    : (cond != null ? cond.getTermenPlataZile() : 30);
+            Currency mon = (req.moneda() != null && !req.moneda().isBlank())
+                    ? Currency.getInstance(req.moneda().trim().toUpperCase())
+                    : (cond != null && cond.getMoneda() != null ? cond.getMoneda() : Currency.getInstance("RON"));
+            cond = new ConditiiContractuale(termen, mon,
                     cond != null ? cond.getPreturiNegociate() : Collections.emptyMap());
         }
 

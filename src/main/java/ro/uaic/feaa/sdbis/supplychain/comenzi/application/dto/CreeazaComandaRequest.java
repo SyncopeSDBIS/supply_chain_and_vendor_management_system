@@ -34,7 +34,6 @@ public class CreeazaComandaRequest implements Serializable {
     @JsonProperty("furnizorId")
     private UUID furnizorId;
 
-    @NotNull(message = "Cumparator ID este obligatoriu")
     @XmlElement
     @JsonProperty("cumparatorId")
     private UUID cumparatorId;
