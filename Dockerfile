@@ -1,18 +1,17 @@
 # Multi-stage Dockerfile for Supply Chain & Vendor Management System (P2P)
 # Java 21 / Spring Boot 3.3.5
 
-# Stage 1: Build Application
-FROM eclipse-temurin:21-jdk-jammy AS builder
+# Stage 1: Build Application (uses official Maven + Temurin 21 image to avoid flaky mvnw downloads)
+FROM maven:3.9.9-eclipse-temurin-21 AS builder
 WORKDIR /workspace
 
-# Cache Maven wrapper and dependencies
-COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
-RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw dependency:go-offline -B || true
+# Cache Maven dependencies
+COPY pom.xml ./
+RUN mvn dependency:go-offline -B || true
 
 # Copy source and build
 COPY src ./src
-RUN ./mvnw clean package -DskipTests
+RUN mvn clean package -B -DskipTests
 
 # Stage 2: Runtime Environment
 FROM eclipse-temurin:21-jre-jammy

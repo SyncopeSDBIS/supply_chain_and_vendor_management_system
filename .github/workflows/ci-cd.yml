@@ -39,11 +39,8 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
 
-      - name: Make Maven Wrapper Executable
-        run: chmod +x mvnw
-
       - name: Compile Source & Test Code
-        run: ./mvnw clean test-compile -B -DskipTests
+        run: mvn clean test-compile -B -DskipTests
 
   # ============================================================================
   # JOB 2: ARCHUNIT — ARCHITECTURAL FITNESS FUNCTIONS
@@ -63,11 +60,8 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
 
-      - name: Make Maven Wrapper Executable
-        run: chmod +x mvnw
-
       - name: Run ArchUnit Fitness Tests
-        run: ./mvnw test -B -Dtest="ro.uaic.feaa.sdbis.supplychain.architecture.**.*Test"
+        run: mvn test -B -Dtest="ro.uaic.feaa.sdbis.supplychain.architecture.**.*Test"
 
   # ============================================================================
   # JOB 3: UNIT & DOMAIN TESTS (JUnit 5 + JaCoCo Coverage)
@@ -87,14 +81,11 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
 
-      - name: Make Maven Wrapper Executable
-        run: chmod +x mvnw
-
       - name: Execute Unit Tests (Comenzi, Calitate, Facturi)
-        run: ./mvnw test -B -Dtest="ro.uaic.feaa.sdbis.supplychain.unit.**.*Test"
+        run: mvn test -B -Dtest="ro.uaic.feaa.sdbis.supplychain.unit.**.*Test"
 
       - name: Generate JaCoCo Coverage Report
-        run: ./mvnw jacoco:report -B
+        run: mvn jacoco:report -B
 
       - name: Upload Coverage Report Artifact
         uses: actions/upload-artifact@v4
@@ -121,11 +112,8 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
 
-      - name: Make Maven Wrapper Executable
-        run: chmod +x mvnw
-
       - name: Execute Integration, REST, BDD & SLA Tests
-        run: ./mvnw test -B -Dtest="ro.uaic.feaa.sdbis.supplychain.integration.**.*Test,ro.uaic.feaa.sdbis.supplychain.infrastructure.**.*Test,ro.uaic.feaa.sdbis.supplychain.rest.**.*Test,ro.uaic.feaa.sdbis.supplychain.bdd.**.*Test,ro.uaic.feaa.sdbis.supplychain.performance.**.*Test,ro.uaic.feaa.sdbis.supplychain.securitate.**.*Test,ro.uaic.feaa.sdbis.supplychain.shared.**.*Test"
+        run: mvn test -B -Dtest="ro.uaic.feaa.sdbis.supplychain.integration.**.*Test,ro.uaic.feaa.sdbis.supplychain.infrastructure.**.*Test,ro.uaic.feaa.sdbis.supplychain.rest.**.*Test,ro.uaic.feaa.sdbis.supplychain.bdd.**.*Test,ro.uaic.feaa.sdbis.supplychain.performance.**.*Test,ro.uaic.feaa.sdbis.supplychain.securitate.**.*Test,ro.uaic.feaa.sdbis.supplychain.shared.**.*Test"
 
   # ============================================================================
   # JOB 5: QUALITY GATE & PACKAGE ARTIFACT (DevSecOps)
@@ -145,11 +133,8 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
           cache: maven
 
-      - name: Make Maven Wrapper Executable
-        run: chmod +x mvnw
-
       - name: Package Application JAR
-        run: ./mvnw package -B -DskipTests
+        run: mvn package -B -DskipTests
 
       - name: Upload Production Artifact
         uses: actions/upload-artifact@v4
